@@ -594,14 +594,23 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def replan_fresh(self) -> None:
         """Reschedule missed episodes: unwatched episodes of earlier days move into the rest of the
         week (Ctrl R and the button on Your Week)."""
+        snap = scheduler.plan_snapshot(self.state)
         moved = scheduler.reschedule_missed(self.state)
         if not moved:
             self.toast.show_message(_("Nothing to reschedule: no earlier day is unfinished"), ms=3000)
             return
         self.save()
         self.refresh()
+
+        def undo() -> None:
+            scheduler.restore_plan(self.state, snap)
+            self.save()
+            self.refresh()
+            self.toast.show_message(_("Reschedule undone"), ms=3000)
+
         self.toast.show_message(_n("Moved {n} episode into the rest of the week",
-                                   "Moved {n} episodes into the rest of the week", moved), ms=5000)
+                                   "Moved {n} episodes into the rest of the week", moved),
+                                _("Undo"), undo, ms=10000)
 
     def _check_rollover(self, refresh: bool = True) -> None:
         """A new day can change the plan; a new week (Sunday 00:00) settles the old one."""

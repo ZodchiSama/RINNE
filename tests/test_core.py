@@ -1122,3 +1122,33 @@ def test_seasonal_picks_favour_horror_in_october():
     assert [s.anime.mal_id for s in lineup.build(lib, 1, today=date(2026, 10, 15)).picks] == [1]
     assert [s.anime.mal_id for s in lineup.build(lib, 1, today=date(2026, 7, 15)).picks] == [2]
     assert [s.anime.mal_id for s in lineup.build(lib, 1, season=False, today=date(2026, 10, 15)).picks] == [2]
+
+
+def test_replanning_never_puts_an_episode_before_one_ticked_early():
+    """Monster: 36 ticked early on Friday, then a reschedule put 37 on Thursday, ahead of it."""
+    st = make_state(show(1, status=WATCHING, episodes_total=74, episodes_watched=34),
+                    show(2, status=WATCHING, episodes_total=50), daily_episodes=[2] * 7)
+    sunday = WEEK_START
+    scheduler.replan(st, sunday)
+    thursday = sunday + timedelta(days=4)
+    friday_ep = next(i for i in st.week.items if i.mal_id == 1 and i.day == 5)
+    scheduler.toggle_item(st, friday_ep, thursday)  # watched ahead
+    assert scheduler.reschedule_missed(st, thursday)
+    eps = sorted((i.day, i.episode) for i in st.week.items if i.mal_id == 1)
+    assert [e for _d, e in eps] == sorted(e for _d, e in eps)  # day order follows episode order
+    later = [d for d, e in eps if e > friday_ep.episode]
+    assert all(d >= 5 for d in later)
+
+
+def test_reschedule_can_be_undone():
+    st = make_state(show(1, status=WATCHING, episodes_total=50), show(2, status=WATCHING, episodes_total=50),
+                    daily_episodes=[2] * 7)
+    scheduler.replan(st, WEEK_START)
+    wednesday = WEEK_START + timedelta(days=3)
+    before = [(i.day, i.mal_id, i.episode, i.done) for i in st.week.items]
+    snap = scheduler.plan_snapshot(st)
+    assert scheduler.reschedule_missed(st, wednesday)
+    assert st.day_log  # earlier days failed
+    scheduler.restore_plan(st, snap)
+    assert [(i.day, i.mal_id, i.episode, i.done) for i in st.week.items] == before
+    assert not any(v == "failed" for v in st.day_log.values())

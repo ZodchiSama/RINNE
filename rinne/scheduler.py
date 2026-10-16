@@ -109,7 +109,16 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
             item.note = f"Finale — next up: {nxt.anime.name}" if nxt else "Finale"
             rotation.remove(show)
 
+    # An episode ticked early on a later day: the show's next episodes go on that day or after,
+    # never before it (which would put episode 37 ahead of a watched 36).
+    floor: dict[int, int] = {}
+    for it in kept:
+        if it.done and it.day >= from_day:
+            floor[it.mal_id] = max(floor.get(it.mal_id, 0), it.day)
+
     def can_watch(show: Anime, on: date) -> bool:
+        if (on - week_start).days < floor.get(show.mal_id, 0):
+            return False
         available = show.episodes_available(on)
         return available is None or show.episodes_watched < available
 
@@ -405,6 +414,22 @@ def reschedule_missed(state: State, today: date | None = None) -> int:
     state.day_order = {k: v for k, v in state.day_order.items() if k < iso}
     replan(state, today)
     return len(moved)
+
+
+def plan_snapshot(state: State) -> dict:
+    """What Reschedule changes (the week, the day log, moves and orders), so it can be undone."""
+    return {"week": copy.deepcopy(state.week), "day_log": dict(state.day_log),
+            "moves": copy.deepcopy(state.moves), "day_order": copy.deepcopy(state.day_order)}
+
+
+def restore_plan(state: State, snap: dict) -> None:
+    """Undo a Reschedule. Episodes ticked since are ticked again in the restored plan."""
+    state.week = snap["week"]
+    state.day_log = snap["day_log"]
+    state.moves = snap["moves"]
+    state.day_order = snap["day_order"]
+    mark_watched_items(state)
+    update_day_log(state)
 
 
 def plan_start(state: State) -> date | None:
