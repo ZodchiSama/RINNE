@@ -1072,3 +1072,53 @@ def test_ticking_a_later_day_leaves_the_rest_of_the_plan_alone():
     scheduler.toggle_item(st, friday, wednesday)
     assert [(i.day, i.mal_id, i.episode) for i in st.week.items] == before
     assert friday.done
+
+
+# --------------------------------------------------------------------------- build my Watching list
+
+
+def test_lineup_fills_watching_to_size_and_holds_the_rest():
+    from rinne import lineup
+    lib = {a.mal_id: a for a in [
+        show(1, status=WATCHING, episodes_watched=10, mean_score=8.0),  # far in: stays
+        show(2, status=WATCHING, mean_score=5.0),  # barely started, low score: held
+        show(3, status=WATCHING, pinned=True, mean_score=4.0),  # pinned: always stays
+        show(4, status=WATCHING, paused=True),  # paused: left alone
+        show(5, status=PLAN_TO_WATCH, mean_score=9.0),
+        show(6, status=ON_HOLD, episodes_watched=4, mean_score=8.5),
+        show(7, status=PLAN_TO_WATCH, mean_score=6.0),
+        show(8, status=PLAN_TO_WATCH, mean_score=9.5, excluded=True),
+    ]}
+    lu = lineup.build(lib, 4, today=date(2026, 7, 1))
+    assert {s.anime.mal_id for s in lu.picks} == {1, 3, 5, 6}
+    assert [a.mal_id for a in lu.hold] == [2]
+    assert {a.mal_id for a in lu.start} == {5, 6}
+    assert [a.mal_id for a in lu.untouched] == [4]
+    lineup.apply(lu, date(2026, 7, 1))
+    assert [a.mal_id for a in lib.values() if a.status == WATCHING] == [1, 3, 4, 5, 6]
+    assert lib[2].status == ON_HOLD
+    assert lib[5].origin["kind"] == "lineup" and lib[5].started_on == "2026-07-01"
+
+
+def test_lineup_airing_split():
+    from rinne import lineup
+    lib = {i: show(i, status=PLAN_TO_WATCH, mean_score=9.0, airing_status=CURRENTLY_AIRING,
+                   aired_from="2026-01-01") for i in range(1, 6)}
+    lib.update({i: show(i, status=PLAN_TO_WATCH, mean_score=7.0) for i in range(10, 16)})
+    today = date(2026, 7, 1)
+    auto = lineup.build(lib, 5, today=today)  # ~40% airing even though airing shows score higher
+    assert sum(lineup.is_airing(s.anime) for s in auto.picks) == 2
+    manual = lineup.build(lib, 5, airing=4, today=today)
+    assert sum(lineup.is_airing(s.anime) for s in manual.picks) == 4
+    none = lineup.build(lib, 5, airing=0, today=today)
+    assert not any(lineup.is_airing(s.anime) for s in none.picks)
+
+
+def test_seasonal_picks_favour_horror_in_october():
+    from rinne import lineup, seasonal
+    lib = {1: show(1, status=PLAN_TO_WATCH, genres=["Horror", "Supernatural"], mean_score=7.0),
+           2: show(2, status=PLAN_TO_WATCH, genres=["Sports"], mean_score=7.5)}
+    assert seasonal.mood(date(2026, 10, 15)).name == "Halloween"
+    assert [s.anime.mal_id for s in lineup.build(lib, 1, today=date(2026, 10, 15)).picks] == [1]
+    assert [s.anime.mal_id for s in lineup.build(lib, 1, today=date(2026, 7, 15)).picks] == [2]
+    assert [s.anime.mal_id for s in lineup.build(lib, 1, season=False, today=date(2026, 10, 15)).picks] == [2]

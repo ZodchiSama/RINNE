@@ -729,6 +729,18 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._nav_to(0)
         self.statusBar().showMessage(_("Started {name}").format(name=anime.name), 5000)
 
+    def build_lineup(self) -> None:
+        from .lineup_dialog import LineupDialog
+        dlg = LineupDialog(self)
+        if not dlg.exec():
+            self.save()
+            return
+        lu = dlg.result
+        self.replan()
+        self._nav_to(0)
+        self.toast.show_message(_("Watching list rebuilt: {start} started, {hold} put On Hold").format(
+            start=len(lu.start), hold=len(lu.hold)), ms=5000)
+
     def toggle_excluded(self, anime: Anime) -> None:
         anime.excluded = not anime.excluded
         self.replan()

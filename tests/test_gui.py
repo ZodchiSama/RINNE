@@ -501,3 +501,25 @@ def test_reschedule_missed_button(win, app):
     assert win.state.day_log[start.isoformat()] == "failed"
     assert win.week_page.replan_btn is None  # nothing left to reschedule
     assert "Moved" in win.toast.text.text()
+
+
+def test_build_my_watching_list_previews_then_applies(win, app, monkeypatch):
+    from rinne.gui import lineup_dialog
+    shown = {}
+
+    def run(dlg):
+        shown["ok"] = dlg.ok.text()
+        dlg.size.setValue(2)  # 3 watching → 2: the lowest-ranked one moves to On Hold
+        app.processEvents()
+        shown["hold"] = [a.title for a in dlg.result.hold]
+        dlg.accept()
+        return True
+    monkeypatch.setattr(lineup_dialog.LineupDialog, "exec", run)
+    win.build_lineup()
+    app.processEvents()
+    lib = win.state.library
+    watching = [a for a in lib.values() if a.status == "watching"]
+    assert len(watching) == 2 and shown["hold"] == ["Ao no Hako"]  # unstarted, so it goes first
+    assert all(lib[i].status == "on_hold" for i, a in lib.items() if a.title in shown["hold"])
+    assert win.state.settings.lineup_size == 2
+    assert all(it.mal_id in {a.mal_id for a in watching} for it in win.state.week.items)

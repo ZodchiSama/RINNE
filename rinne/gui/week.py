@@ -635,7 +635,18 @@ class WeekPage(QWidget):
             self.body.addWidget(self.strip)
 
         # Now watching (paused shows too, so they can be found and resumed).
-        self.body.addWidget(label(_("Now watching"), "h2"))
+        head = QWidget()
+        head_row = hbox(head, 8)
+        head_row.addWidget(label(_("Now watching"), "h2"))
+        head_row.addStretch()
+        if state.library:
+            build = QPushButton(_("Build my Watching list"))
+            build.setObjectName("ghost")
+            build.setCursor(Qt.PointingHandCursor)
+            build.setToolTip(_("Pick the shows to watch now from your whole list"))
+            build.clicked.connect(self.win.build_lineup)
+            head_row.addWidget(build)
+        self.body.addWidget(head)
         watching_all = scheduler.current_rotation(state.library, include_paused=True)
         if watching_all:
             strip_area = QScrollArea()
