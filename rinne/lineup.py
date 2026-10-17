@@ -7,8 +7,8 @@ signals as a replacement pick (see recommender.py), plus:
   * season   — genres that fit the time of year (seasonal.py), when turned on
 
 Shows are picked one at a time, so variety is judged against what's already been picked.
-Airing shows get their own share of the slots: automatic (about 40%, since an airing show
-only gives an episode or so a week), or a number you choose.
+Airing shows are capped automatically (at most about 40%, since an airing show only gives an
+episode or so a week), or get the number you choose.
 
 Pinned shows always stay. Paused shows, and finished ones still marked Watching, are left
 as they are and don't take a slot.
@@ -21,7 +21,7 @@ from datetime import date
 
 from . import seasonal
 from .i18n import _
-from .models import CURRENTLY_AIRING, ON_HOLD, PLAN_TO_WATCH, WATCHING, Anime
+from .models import COMPLETED, CURRENTLY_AIRING, ON_HOLD, PLAN_TO_WATCH, WATCHING, Anime
 from .recommender import Suggestion, genre_affinity, score_candidate
 
 AUTO = -1  # Settings.lineup_airing: share airing slots automatically
@@ -51,6 +51,11 @@ def _finished(a: Anime) -> bool:
     return bool(a.episodes_total) and a.episodes_watched >= a.episodes_total
 
 
+def _waits_on_prequel(a: Anime, library: dict[int, Anime]) -> bool:
+    """An earlier season is on your list and not finished: season 2 never starts before season 1."""
+    return any(i in library and library[i].status != COMPLETED for i in a.relations.get("prequel", []))
+
+
 def airing_quota(size: int, airing: int) -> int:
     if airing == AUTO:
         return max(1, round(size * AUTO_AIRING_SHARE)) if size else 0
@@ -68,13 +73,15 @@ def _score(a: Anime, library: dict[int, Anime], picked: list[Anime],
         if reason:
             s.reasons.append((points, reason))
 
+    # A show you're partway through beats one you haven't started: momentum counts for a lot.
     if a.status == WATCHING:
-        add(20, _("Already on your Watching list"))
-        if a.episodes_watched and a.episodes_total:
-            add(a.episodes_watched / a.episodes_total * 15,
-                _("Episode {watched} of {total}").format(watched=a.episodes_watched, total=a.episodes_total))
+        add(30, _("Already on your Watching list"))
+        if a.episodes_watched:
+            share = a.episodes_watched / a.episodes_total if a.episodes_total else 0.3
+            add(25 + share * 15, _("Episode {watched} of {total}").format(
+                watched=a.episodes_watched, total=a.episodes_total or "?"))
     elif a.status == ON_HOLD and a.episodes_watched:
-        add(6, _("Pick up from episode {n}").format(n=a.episodes_watched + 1))
+        add(15, _("Pick up from episode {n}").format(n=a.episodes_watched + 1))
     if a.pinned:
         add(1000, _("Pinned"))
     if season:
@@ -96,7 +103,8 @@ def build(library: dict[int, Anime], size: int, airing: int = AUTO,
         if a.status == WATCHING and (a.paused or _finished(a)):
             out.untouched.append(a)
         elif (a.status in CANDIDATE_STATUSES and not a.excluded and not _finished(a)
-              and (a.status == WATCHING or a.mal_id not in (exclude or ()))):
+              and (a.status == WATCHING or (a.mal_id not in (exclude or ())
+                                            and not _waits_on_prequel(a, library)))):
             pool.append(a)
     pinned = [a for a in pool if a.status == WATCHING and a.pinned]
     size = max(size, len(pinned))
@@ -113,7 +121,14 @@ def build(library: dict[int, Anime], size: int, airing: int = AUTO,
         if not scored:
             break
         open_kinds = {k for k, n in quota.items() if n > 0}
-        fits = [s for s in scored if is_airing(s.anime) in open_kinds] or scored
+        if airing == AUTO:
+            # Automatic: the best shows win; airing ones are only capped (they're slow to watch).
+            fits = [s for s in scored if not is_airing(s.anime) or True in open_kinds] or scored
+        else:
+            # Your number is a target, not a must: a slot nothing good fits goes to the other kind
+            # rather than to a show that scored badly.
+            good = [s for s in scored if s.score > 0]
+            fits = [s for s in good if is_airing(s.anime) in open_kinds] or good or scored
         best = max(fits, key=lambda s: (s.score, -s.anime.mal_id))
         kind = is_airing(best.anime)
         quota[kind] = max(0, quota[kind] - 1)

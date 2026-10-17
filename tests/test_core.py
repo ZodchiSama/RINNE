@@ -1152,3 +1152,24 @@ def test_reschedule_can_be_undone():
     scheduler.restore_plan(st, snap)
     assert [(i.day, i.mal_id, i.episode, i.done) for i in st.week.items] == before
     assert not any(v == "failed" for v in st.day_log.values())
+
+
+def test_lineup_never_starts_a_sequel_early_or_fills_airing_slots_with_bad_picks():
+    """Oct 15: four airing slots went to airing sequels whose earlier seasons were unfinished,
+    and Ao no Hako (9 episodes in) was put On Hold to make room."""
+    from rinne import lineup
+    air = {"airing_status": CURRENTLY_AIRING, "aired_from": "2026-10-01"}
+    lib = {a.mal_id: a for a in [
+        show(1, "Ao no Hako", status=WATCHING, episodes_total=25, episodes_watched=9, mean_score=7.5),
+        show(2, "Ao no Hako S2", status=PLAN_TO_WATCH, mean_score=8.5, relations={"prequel": [1]}, **air),
+        show(3, "Kusuriya S2", status=WATCHING, episodes_total=24, episodes_watched=2),
+        show(4, "Kusuriya S3", status=PLAN_TO_WATCH, mean_score=8.8, relations={"prequel": [3]}, **air),
+        show(5, "Unrelated airing", status=PLAN_TO_WATCH, mean_score=8.0, **air),
+        *[show(10 + i, status=PLAN_TO_WATCH, mean_score=8.0) for i in range(6)],
+    ]}
+    lu = lineup.build(lib, 5, today=date(2026, 10, 15))
+    picked = {s.anime.mal_id for s in lu.picks}
+    assert {1, 3} <= picked  # shows you're partway through stay
+    assert not picked & {2, 4}  # season 2 never before season 1
+    manual = {s.anime.mal_id for s in lineup.build(lib, 5, airing=1, today=date(2026, 10, 15)).picks}
+    assert 5 in manual and not manual & {2, 4}  # an airing slot you asked for goes to a fine airing show

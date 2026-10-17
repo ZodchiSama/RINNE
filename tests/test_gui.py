@@ -128,7 +128,9 @@ def test_dropping_a_show_on_another_day_moves_it(win, app):
     week = win.week_page
     rows = [r for r in week.findChildren(QWidget) if getattr(r, "on", None) and r.acceptDrops()]
     src = next(r for r in rows if r.on == today and r._cards())
-    dst = next(r for r in rows if r.on > today)
+    dst = next((r for r in rows if r.on > today), None)
+    if dst is None:
+        pytest.skip("Saturday: no later day this week to drop onto")
     mal_id = src._cards()[0].mal_id
     mime = QMimeData()
     mime.setData("application/x-rinne-show", f"{mal_id}|{today.isoformat()}".encode())

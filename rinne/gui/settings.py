@@ -406,8 +406,9 @@ class SettingsPage(DataSections, AboutSection, QWidget):
         size.valueChanged.connect(lambda v: (self._set("lineup_size", v), fill_split()))
         split.currentIndexChanged.connect(lambda _i: self._set("lineup_airing", split.currentData()))
         self._row("Of those, currently airing",
-                  "Automatic keeps about two in five slots for airing shows, since they only give an episode "
-                  "or so a week. The rest come from shows that have finished airing.", split)
+                  "Automatic: the best shows win, with at most about two in five airing, since they only give "
+                  "an episode or so a week. A number is a target: a slot nothing good fits goes to the other kind.",
+                  split)
         self._switch("Seasonal picks",
                      "Favour genres that fit the time of year, not the season a show aired: horror and the "
                      "supernatural in October, cosy and festive shows in December, sports and adventure in summer.",
