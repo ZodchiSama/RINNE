@@ -1173,3 +1173,19 @@ def test_lineup_never_starts_a_sequel_early_or_fills_airing_slots_with_bad_picks
     assert not picked & {2, 4}  # season 2 never before season 1
     manual = {s.anime.mal_id for s in lineup.build(lib, 5, airing=1, today=date(2026, 10, 15)).picks}
     assert 5 in manual and not manual & {2, 4}  # an airing slot you asked for goes to a fine airing show
+
+
+def test_halloween_theme_once_a_year_and_your_theme_back_after():
+    from rinne.gui import theme
+    s = Settings(theme="yotsuba")
+    theme.seasonal_switch(s, date(2026, 10, 3))
+    assert s.theme == "halloween"
+    s.theme = "dark"  # switched away: not forced again this year
+    theme.seasonal_switch(s, date(2026, 10, 20))
+    assert s.theme == "dark"
+    s.theme = "halloween"
+    theme.seasonal_switch(s, date(2026, 11, 1))
+    assert s.theme == "yotsuba"  # season over: the theme you had before
+    theme.seasonal_switch(s, date(2027, 10, 1))
+    assert s.theme == "halloween" and s.theme_before_season == "yotsuba"
+    assert "halloween" not in theme.available_themes("midnight", date(2026, 11, 2))
