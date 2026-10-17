@@ -1,6 +1,13 @@
 """Rinne — a weekly anime planner for your MyAnimeList, AniList or Shikimori list, that follows each series."""
 
-__version__ = "1.1.4"
+__version__ = "1.1.5"
+# The experimental branch only (never on main): shown as "Experimental Build v1.1.5.1" in the
+# sidebar, About and the window title, so it can't be mistaken for a release. 0 = a release.
+EXPERIMENTAL_BUILD = 1
+
+
+def build_name() -> str:
+    return f"Experimental Build v{__version__}.{EXPERIMENTAL_BUILD}" if EXPERIMENTAL_BUILD else f"v{__version__}"
 APP_NAME = "rinne"  # data/cache folder and desktop-entry name
 DISPLAY_NAME = "Rinne"
 LEGACY_APP_NAMES = ("smart-watchlist",)  # older folder names, migrated on first run

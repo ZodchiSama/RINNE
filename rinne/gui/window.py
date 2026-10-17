@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSizePolicy, QStackedWidget, QToolButton, QWidget,
 )
 
-from .. import DISPLAY_NAME, __version__, artwork, i18n, mal, models, scheduler, updates
+from .. import DISPLAY_NAME, EXPERIMENTAL_BUILD, __version__, artwork, build_name, i18n, mal, models, scheduler, updates
 from ..i18n import _, _n, strftime
 from ..logs import log
 from ..models import COMPLETED, WATCHING, Anime
@@ -67,7 +67,7 @@ class Worker(QObject):
 class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(DISPLAY_NAME)
+        self.setWindowTitle(f"{DISPLAY_NAME} — {build_name()}" if EXPERIMENTAL_BUILD else DISPLAY_NAME)
         self.setWindowIcon(app_icon())
         self.resize(1480, 900)
         self.state = load_state()
@@ -270,8 +270,13 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.offline_btn.clicked.connect(self.check_online)
         self.offline_btn.setVisible(getattr(self, "offline", False))
         lay.addWidget(self.offline_btn)
-        foot = label(_("v{version}  ·  by <span style='color:{ACCENT}; font-weight:700'>Zodchi</span>").format(version=__version__, ACCENT=theme.ACCENT),
-                     "faint", rich=True)
+        if EXPERIMENTAL_BUILD:
+            foot = label(f"<span style='color:{theme.WARN}; font-weight:700'>{build_name()}</span><br>"
+                         + _("by <span style='color:{ACCENT}; font-weight:700'>Zodchi</span>").format(ACCENT=theme.ACCENT),
+                         "faint", rich=True)
+        else:
+            foot = label(_("v{version}  ·  by <span style='color:{ACCENT}; font-weight:700'>Zodchi</span>").format(version=__version__, ACCENT=theme.ACCENT),
+                         "faint", rich=True)
         foot.setAlignment(Qt.AlignCenter)
         lay.addSpacing(theme.px(4))
         lay.addWidget(foot)
