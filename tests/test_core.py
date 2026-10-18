@@ -1248,3 +1248,13 @@ def test_overtime_survives_saving_and_loading(tmp_path, monkeypatch):
     save_state(st)
     back = load_state()
     assert scheduler.overtime_days(back) == [1, 2] and back.overtime_until == st.overtime_until
+
+
+def test_a_show_anilist_doesnt_have_isnt_retried_as_a_sync_error():
+    """A fan anime only on MAL failed every AniList sync ("has no AniList id yet") forever."""
+    from rinne import sync
+    fan = show(30547, "Touhou fan anime", status=COMPLETED, anilist_id=0, enriched=True)
+    loading = show(2, "Details not loaded", status=WATCHING, anilist_id=0, enriched=False)
+    res = sync.push_all({fan.mal_id: fan, loading.mal_id: loading}.values(), "", {}, "token")
+    assert res["anilist"] == [30547]  # in sync: nothing to send it to
+    assert len(res["errors"]) == 1 and "Details not loaded" in res["errors"][0]  # retried later

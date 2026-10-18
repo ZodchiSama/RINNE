@@ -150,6 +150,11 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._timer = QTimer(self, interval=15 * 60 * 1000, timeout=self._check_rollover)
         self._timer.start()
         self._check_rollover(refresh=False)
+        if self.state.overtime:
+            # Overtime runs across a restart: plan today from where you are (plans saved by
+            # Experimental Build v1.1.5.1 skipped past overtime's episodes).
+            scheduler.replan(self.state)
+            self.save()
         self._configure_backdrop()
         self._init_desktop()
         start = {"week": 0, "next": 1, "library": 2}.get(s.start_page, 0)

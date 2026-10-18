@@ -602,3 +602,32 @@ def test_a_second_launch_shows_the_running_window_instead(win, app):
         QThread.msleep(10)
     assert shown  # …and the first one comes forward
     server.close()
+
+
+def test_overtime_plan_is_rebuilt_from_your_progress_on_startup(app, tmp_path, monkeypatch):
+    """Experimental Build v1.1.5.1 saved a week that skipped past overtime's episodes; a restart
+    during overtime plans today from where you are."""
+    from datetime import datetime, timedelta as td
+
+    from rinne import scheduler
+    from rinne.gui import window
+    from rinne.models import ScheduleItem, WeekPlan
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(urllib.error.URLError("x")))
+    st = State(library={1: show(1, "Frieren", episodes_watched=3, episodes_total=28)},
+               settings=Settings(check_updates=False, discord_enabled=False, sync_anilist=False))
+    st.onboarded = True
+    today = date.today()
+    first = scheduler.week_start_of(today)
+    st.week = WeekPlan(first.isoformat(), [ScheduleItem((today - first).days, 1, 9)], calendar=True)  # skipped ahead
+    st.overtime = WeekPlan((first - td(days=7)).isoformat(), [ScheduleItem(1, 1, 4)], calendar=True)
+    st.overtime_until = (datetime.now() + td(hours=2)).isoformat(timespec="minutes")
+    save_state(st)
+    w = window.MainWindow()
+    try:
+        todays = [i.episode for i in w.state.week.items if i.day == (today - first).days]
+        assert todays and todays[0] == 4  # carries on from episode 4, the one overtime holds
+    finally:
+        w._quitting = True
+        w.close()
