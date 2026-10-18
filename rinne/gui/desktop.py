@@ -202,9 +202,9 @@ class DesktopMixin:
                 if left and earned:
                     self.notify(_("Your week ends at midnight"),
                                 _n("{n} day is unfinished. You completed a day this week, so you get Overtime: "
-                                   "until noon tomorrow to finish it.",
+                                   "all of tomorrow to finish it.",
                                    "{n} days are unfinished. You completed a day this week, so you get Overtime: "
-                                   "until noon tomorrow to finish them.", len(left)))
+                                   "all of tomorrow to finish them.", len(left)))
                 elif left:
                     self.notify(_("Your week ends at midnight"),
                                 _n("{n} unfinished day will count as failed when the new week starts.",

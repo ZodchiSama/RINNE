@@ -550,8 +550,8 @@ class WeekPage(QWidget):
         head.addStretch()
         lay.addLayout(head)
         lay.addWidget(label(_("Last week isn't finished, but you completed a day, so you've earned some extra "
-                              "time. Finish these days by {time} to save them; this week's plan is below.").format(
-                                  time=until.strftime("%H:%M")), "muted", wrap=True))
+                              "time. Finish these days by the end of {day} to save them; this week's plan is below.").format(
+                                  day=weekday_name((until - timedelta(minutes=1)).weekday())), "muted", wrap=True))
         done = sum(i.done for i in ot.items)
         head.insertWidget(2, badge(_("{done} / {total} episodes").format(done=done, total=len(ot.items)), "badge"))
         open_days = set(scheduler.overtime_days(state))
@@ -676,7 +676,7 @@ class WeekPage(QWidget):
         items = week.items if week else []
         rotation = scheduler.current_rotation(state.library)
 
-        # Overtime: last week's unfinished days, above this week's plan, until noon Sunday.
+        # Overtime: last week, above this week's plan, for all of Sunday.
         self.overtime = self.overtime_left = None
         if scheduler.overtime_days(state):
             self.overtime = self._overtime_card(state)

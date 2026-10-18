@@ -467,7 +467,7 @@ def update_day_log(state: State) -> None:
             del state.day_log[iso]
 
 
-OVERTIME_HOURS = 12
+OVERTIME_HOURS = 24  # all of Sunday: 12 hours mostly fell while people were asleep
 
 
 def _now(today: date | None, now: datetime | None) -> datetime:
@@ -481,7 +481,7 @@ def roll_week(state: State, today: date | None = None, now: datetime | None = No
     """If a new week has begun, settle the old one: every day that had episodes counts as
     completed or, if anything was left unticked, failed. Returns True if a week ended.
 
-    Overtime: if you completed at least one day of it, unfinished days get until 12:00 Sunday to
+    Overtime: if you completed at least one day of it, unfinished days get all of Sunday (to 00:00 Monday) to
     be finished (and saved) instead of failing at midnight; the new week is planned meanwhile."""
     now = _now(today, now)
     today = today or date.today()
@@ -513,6 +513,15 @@ def roll_week(state: State, today: date | None = None, now: datetime | None = No
         for day in unfinished:
             state.day_log[(start + timedelta(days=day)).isoformat()] = "failed"
     return True
+
+
+def extend_overtime(state: State) -> None:
+    """Overtime that started under the old 12-hour rule gets the full 24 hours."""
+    if not state.overtime or not state.overtime_until:
+        return
+    begun = datetime.combine(date.fromisoformat(state.overtime.week_start) + timedelta(days=PLAN_DAYS), time())
+    if datetime.fromisoformat(state.overtime_until) < begun + timedelta(hours=OVERTIME_HOURS):
+        state.overtime_until = (begun + timedelta(hours=OVERTIME_HOURS)).isoformat(timespec="minutes")
 
 
 def overtime_days(state: State) -> list[int]:

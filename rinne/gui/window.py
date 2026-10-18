@@ -149,6 +149,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._overtime_end = QTimer(self, singleShot=True, timeout=self._check_rollover)
         self._timer = QTimer(self, interval=15 * 60 * 1000, timeout=self._check_rollover)
         self._timer.start()
+        scheduler.extend_overtime(self.state)  # before anything decides it's over
         self._check_rollover(refresh=False)
         if self.state.overtime:
             # Overtime runs across a restart: plan today from where you are (plans saved by
@@ -654,9 +655,9 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
                     self._schedule_overtime_end()
                     if self.state.settings.notify_goals:
                         self.notify(_("Overtime!"), _n(
-                            "Last week has {n} unfinished day. You completed a day, so you have until noon to "
+                            "Last week has {n} unfinished day. You completed a day, so you have all of today to "
                             "finish it and save it.",
-                            "Last week has {n} unfinished days. You completed a day, so you have until noon to "
+                            "Last week has {n} unfinished days. You completed a day, so you have all of today to "
                             "finish them and save them.", pending))
                 elif done or failed:
                     summary = _n("Last week: {n} day complete, {failed} failed.",
@@ -671,7 +672,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._schedule_midnight()
 
     def _schedule_overtime_end(self) -> None:
-        """Settle overtime right at its deadline (noon Sunday)."""
+        """Settle overtime right at its deadline (00:00 Monday)."""
         if not self.state.overtime_until:
             return
         left = datetime.fromisoformat(self.state.overtime_until) - datetime.now()

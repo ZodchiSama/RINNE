@@ -309,13 +309,14 @@ def test_new_week_settles_the_old_one_on_sunday():
     next_monday = WEEK_START + timedelta(days=7)  # the next Sunday
     assert scheduler.plan_expired(st, next_monday)
     from datetime import datetime
-    # After Overtime (noon Sunday): with no day saved, the unfinished ones have failed.
-    scheduler.replan(st, next_monday, now=datetime.combine(next_monday, datetime.min.time()) + timedelta(hours=13))
+    # After Overtime (all of Sunday): with no day saved, the unfinished ones have failed.
+    monday = next_monday + timedelta(days=1)
+    scheduler.replan(st, monday, now=datetime.combine(monday, datetime.min.time()) + timedelta(hours=1))
     log = st.day_log
     assert log[WEEK_START.isoformat()] == "done"
     assert [log[(WEEK_START + timedelta(days=d)).isoformat()] for d in range(1, 7)] == ["failed"] * 6
     assert st.week.week_start == next_monday.isoformat()
-    assert not any(i.done for i in st.week.items) and st.week.for_day(0)[0].episode == 2
+    assert not any(i.done for i in st.week.items) and min(i.episode for i in st.week.items) == 2
 
 
 def test_rolling_plan_from_before_1_0_becomes_a_calendar_week_without_failures():
@@ -1213,7 +1214,7 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     sunday = WEEK_START + timedelta(days=7)
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
     assert scheduler.overtime_days(st) == [1, 2]
-    assert st.overtime_until == f"{sunday.isoformat()}T12:00"
+    assert st.overtime_until == f"{(sunday + timedelta(days=1)).isoformat()}T00:00"  # all of Sunday
     # The whole week as it was at midnight: finished days too, still "done" (not "saved").
     assert {i.day for i in st.overtime.items} == set(range(7))
     assert sum(i.done for i in st.overtime.items) == 5 and st.day_log[WEEK_START.isoformat()] == "done"
@@ -1226,19 +1227,20 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     scheduler.toggle_item(st, new, sunday)
     assert monday_ep.done and st.day_log[mon.isoformat()] == "saved"
     # Noon: Tuesday fails, overtime ends, and its episode goes back into the plan.
-    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=12))
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=24))
     assert st.overtime is None and st.day_log[tue.isoformat()] == "failed"
 
 
-def test_no_overtime_without_a_completed_day_or_after_noon():
+def test_no_overtime_without_a_completed_day_or_once_sunday_is_over():
     from datetime import datetime
     st = make_state(show(1, status=WATCHING, episodes_total=50), daily_episodes=[1] * 7)
     scheduler.replan(st, WEEK_START)  # nothing ticked all week
     sunday = WEEK_START + timedelta(days=7)
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
     assert st.overtime is None and list(st.day_log.values()).count("failed") == 7
-    late = _week_with_gaps()  # earned it, but the app was first opened Sunday afternoon
-    scheduler.replan(late, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=14))
+    late = _week_with_gaps()  # earned it, but the app wasn't opened until Monday
+    monday = sunday + timedelta(days=1)
+    scheduler.replan(late, monday, now=datetime.combine(monday, datetime.min.time()) + timedelta(hours=9))
     assert late.overtime is None and late.day_log[(WEEK_START + timedelta(days=1)).isoformat()] == "failed"
 
 
@@ -1261,3 +1263,13 @@ def test_a_show_anilist_doesnt_have_isnt_retried_as_a_sync_error():
     res = sync.push_all({fan.mal_id: fan, loading.mal_id: loading}.values(), "", {}, "token")
     assert res["anilist"] == [30547]  # in sync: nothing to send it to
     assert len(res["errors"]) == 1 and "Details not loaded" in res["errors"][0]  # retried later
+
+
+def test_overtime_from_the_twelve_hour_rule_gets_the_whole_day():
+    from datetime import datetime
+    st = _week_with_gaps()
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    st.overtime_until = f"{sunday.isoformat()}T12:00"  # saved by Experimental Build v1.1.5.4
+    scheduler.extend_overtime(st)
+    assert st.overtime_until == f"{(sunday + timedelta(days=1)).isoformat()}T00:00"

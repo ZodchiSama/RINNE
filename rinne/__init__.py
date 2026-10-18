@@ -1,9 +1,9 @@
 """Rinne — a weekly anime planner for your MyAnimeList, AniList or Shikimori list, that follows each series."""
 
 __version__ = "1.1.5"
-# The experimental branch only (never on main): shown as "Experimental Build v1.1.5.4" in the
+# The experimental branch only (never on main): shown as "Experimental Build v1.1.5.5" in the
 # sidebar, About and the window title, so it can't be mistaken for a release. 0 = a release.
-EXPERIMENTAL_BUILD = 4
+EXPERIMENTAL_BUILD = 5
 
 
 def build_name() -> str:

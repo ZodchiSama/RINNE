@@ -286,7 +286,7 @@ class StatsPage(QWidget):
         lay.addWidget(label(_("Daily goals"), "h2"))
         lay.addWidget(label(_("A day is complete when you tick everything planned for it. If you completed at "
                             "least one day, days still unfinished when the week restarts (00:00 Sunday) get "
-                            "12 hours of Overtime: finish them by noon to save them, or they count as failed."),
+                            "a day of Overtime: finish them on Sunday to save them, or they count as failed."),
                             "faint", wrap=True))
         goals = (vbox if theme.COMPACT else hbox)(spacing=18)
         nums = vbox(spacing=8)
