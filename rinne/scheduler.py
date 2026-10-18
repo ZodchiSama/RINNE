@@ -85,8 +85,10 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
         kept = [i for i in state.week.items if i.day < from_day or i.done]
 
     sim = {k: copy.copy(a) for k, a in state.library.items()}
-    # Episodes still waiting on an unfinished earlier day, or in last week's overtime, are spoken for.
-    for it in kept + (state.overtime.items if state.overtime else []):
+    # Episodes still waiting on an unfinished earlier day are spoken for. (Last week's overtime
+    # episodes aren't: the new week carries on from where you are, and watching one there also
+    # ticks it in overtime, so nothing is skipped.)
+    for it in kept:
         a = sim.get(it.mal_id)
         if a is not None and not it.done and it.episode > a.episodes_watched:
             a.episodes_watched = it.episode

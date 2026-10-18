@@ -1216,16 +1216,15 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     assert st.overtime_until == f"{sunday.isoformat()}T12:00"
     mon, tue = (WEEK_START + timedelta(days=d) for d in (1, 2))
     assert mon.isoformat() not in st.day_log  # not failed yet
-    leftover = {(i.mal_id, i.episode) for i in st.overtime.items}
-    assert not leftover & {(i.mal_id, i.episode) for i in st.week.items}  # the new week starts after them
-    # Finish Monday in overtime: saved.
-    scheduler.toggle_item(st, st.overtime.for_day(1)[0], sunday)
-    assert st.day_log[mon.isoformat()] == "saved"
+    # The new week carries on from where you are: it doesn't skip past overtime's episodes.
+    monday_ep = st.overtime.for_day(1)[0]
+    new = next(i for i in st.week.items if (i.mal_id, i.episode) == (monday_ep.mal_id, monday_ep.episode))
+    # Watching it in the new week ticks it in overtime too, and Monday is saved.
+    scheduler.toggle_item(st, new, sunday)
+    assert monday_ep.done and st.day_log[mon.isoformat()] == "saved"
     # Noon: Tuesday fails, overtime ends, and its episode goes back into the plan.
-    tuesday = next((i.mal_id, i.episode) for i in st.overtime.items if i.day == 2)
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=12))
     assert st.overtime is None and st.day_log[tue.isoformat()] == "failed"
-    assert tuesday in {(i.mal_id, i.episode) for i in st.week.items}  # planned again
 
 
 def test_no_overtime_without_a_completed_day_or_after_noon():

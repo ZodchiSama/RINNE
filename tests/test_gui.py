@@ -586,3 +586,19 @@ def test_overtime_section_saves_last_weeks_days(win, app):
     assert st.overtime is None and win.week_page.overtime is None
     assert "saved" in win.toast.text.text()
     assert scheduler.overtime_days(st) == []
+
+
+def test_a_second_launch_shows_the_running_window_instead(win, app):
+    """Two copies (one hidden in the tray) saved over each other's ticks."""
+    from rinne.gui import instance
+    shown = []
+    server = instance.claim(lambda: shown.append(True))
+    assert server is not None
+    assert instance.claim(lambda: None) is None  # the second launch steps aside…
+    for _i in range(50):
+        app.processEvents()
+        if shown:
+            break
+        QThread.msleep(10)
+    assert shown  # …and the first one comes forward
+    server.close()
