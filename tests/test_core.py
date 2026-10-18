@@ -1214,6 +1214,9 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
     assert scheduler.overtime_days(st) == [1, 2]
     assert st.overtime_until == f"{sunday.isoformat()}T12:00"
+    # The whole week as it was at midnight: finished days too, still "done" (not "saved").
+    assert {i.day for i in st.overtime.items} == set(range(7))
+    assert sum(i.done for i in st.overtime.items) == 5 and st.day_log[WEEK_START.isoformat()] == "done"
     mon, tue = (WEEK_START + timedelta(days=d) for d in (1, 2))
     assert mon.isoformat() not in st.day_log  # not failed yet
     # The new week carries on from where you are: it doesn't skip past overtime's episodes.

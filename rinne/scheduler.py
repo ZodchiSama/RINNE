@@ -506,8 +506,8 @@ def roll_week(state: State, today: date | None = None, now: datetime | None = No
             unfinished.append(day)
     earned = any(state.day_log.get((start + timedelta(days=d)).isoformat()) == "done" for d in range(PLAN_DAYS))
     if unfinished and earned and week_start_of(today) == new_start and now < deadline:
-        state.overtime = WeekPlan(week.week_start, [copy.copy(i) for i in week.items if i.day in unfinished],
-                                  calendar=True)
+        # The whole week, as it was at midnight (finished days too), so it looks the same.
+        state.overtime = WeekPlan(week.week_start, [copy.copy(i) for i in week.items], calendar=True)
         state.overtime_until = deadline.isoformat(timespec="minutes")
     else:
         for day in unfinished:
@@ -520,7 +520,9 @@ def overtime_days(state: State) -> list[int]:
     ot = state.overtime
     if not ot:
         return []
-    return sorted({i.day for i in ot.items if not ot.day_complete(i.day)})
+    start = date.fromisoformat(ot.week_start)
+    return sorted({i.day for i in ot.items if not ot.day_complete(i.day)
+                   and state.day_log.get((start + timedelta(days=i.day)).isoformat()) != "failed"})
 
 
 def settle_overtime(state: State, now: datetime | None = None, force: bool = False) -> bool:
@@ -532,8 +534,9 @@ def settle_overtime(state: State, now: datetime | None = None, force: bool = Fal
     now = now or datetime.now()
     start = date.fromisoformat(ot.week_start)
     for day in sorted({i.day for i in ot.items}):
-        if ot.day_complete(day):
-            state.day_log[(start + timedelta(days=day)).isoformat()] = "saved"
+        iso = (start + timedelta(days=day)).isoformat()
+        if ot.day_complete(day) and state.day_log.get(iso) not in ("done", "failed"):
+            state.day_log[iso] = "saved"  # finished in overtime (days done in time stay "done")
     open_days = overtime_days(state)
     expired = force or not state.overtime_until or now >= datetime.fromisoformat(state.overtime_until)
     if open_days and not expired:

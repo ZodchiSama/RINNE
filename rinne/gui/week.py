@@ -552,15 +552,30 @@ class WeekPage(QWidget):
         lay.addWidget(label(_("Last week isn't finished, but you completed a day, so you've earned some extra "
                               "time. Finish these days by {time} to save them; this week's plan is below.").format(
                                   time=until.strftime("%H:%M")), "muted", wrap=True))
-        for day in scheduler.overtime_days(state):
+        done = sum(i.done for i in ot.items)
+        head.insertWidget(2, badge(_("{done} / {total} episodes").format(done=done, total=len(ot.items)), "badge"))
+        open_days = set(scheduler.overtime_days(state))
+        for day in sorted({i.day for i in ot.items}):
             on = start + timedelta(days=day)
-            lay.addWidget(label(strftime(on, "%A, %d %B"), "cardTitle"))
+            day_items = [(n, it) for n, it in enumerate(ot.items) if it.day == day]
+            row = hbox(spacing=10)
+            row.addWidget(label(strftime(on, "%A, %d %B"), "cardTitle"))
+            if day not in open_days:
+                logged = state.day_log.get(on.isoformat())
+                tag, kind = {"saved": (_("Saved"), "badgeAmber"),
+                             "failed": (_("Failed"), "badgeRed")}.get(logged, (_("Complete"), "badgeGreen"))
+                row.addWidget(badge(tag, kind))
+                row.addWidget(label(_n("{n} episode", "{n} episodes", len(day_items)), "faint"))
+                row.addStretch()
+                lay.addLayout(row)
+                continue
+            row.addStretch()
+            lay.addLayout(row)
             flow_host = QWidget()
             flow = FlowLayout(flow_host, spacing=10)
             groups: dict[int, list] = {}
-            for n, it in enumerate(ot.items):
-                if it.day == day:
-                    groups.setdefault(it.mal_id, []).append((n, it))
+            for n, it in day_items:
+                groups.setdefault(it.mal_id, []).append((n, it))
             for mal_id, entries in groups.items():
                 anime = state.library.get(mal_id)
                 show_card = ShowDayCard(anime, entries, True)
