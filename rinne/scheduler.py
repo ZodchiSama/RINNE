@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from .models import (
     COMPLETED,
@@ -85,7 +85,8 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
         kept = [i for i in state.week.items if i.day < from_day or i.done]
 
     sim = {k: copy.copy(a) for k, a in state.library.items()}
-    for it in kept:  # episodes still waiting on an unfinished earlier day are spoken for
+    # Episodes still waiting on an unfinished earlier day, or in last week's overtime, are spoken for.
+    for it in kept + (state.overtime.items if state.overtime else []):
         a = sim.get(it.mal_id)
         if a is not None and not it.done and it.episode > a.episodes_watched:
             a.episodes_watched = it.episode
@@ -366,6 +367,7 @@ def toggle_item(state: State, item: ScheduleItem, today: date | None = None) -> 
         event = set_progress(state, anime, min(anime.episodes_watched, item.episode - 1), today)
     mark_watched_items(state)  # earlier episodes of the show, if you skipped ahead
     update_day_log(state)
+    settle_overtime(state, _now(today, None))  # a day finished in overtime is saved
     return event
 
 
@@ -438,8 +440,10 @@ def plan_start(state: State) -> date | None:
 
 def mark_watched_items(state: State) -> None:
     """Tick planned episodes you've already watched (on another day, or on MAL / AniList / Shikimori)."""
-    if state.week:
-        for it in state.week.items:
+    for plan in (state.week, state.overtime):
+        if not plan:
+            continue
+        for it in plan.items:
             a = state.library.get(it.mal_id)
             if not it.done and a is not None and it.episode <= a.episodes_watched:
                 it.done = True
@@ -461,9 +465,23 @@ def update_day_log(state: State) -> None:
             del state.day_log[iso]
 
 
-def roll_week(state: State, today: date | None = None) -> bool:
+OVERTIME_HOURS = 12
+
+
+def _now(today: date | None, now: datetime | None) -> datetime:
+    """The current time, or the start of `today` when planning for another day (tests)."""
+    if now:
+        return now
+    return datetime.now() if today in (None, date.today()) else datetime.combine(today, time())
+
+
+def roll_week(state: State, today: date | None = None, now: datetime | None = None) -> bool:
     """If a new week has begun, settle the old one: every day that had episodes counts as
-    completed or, if anything was left unticked, failed. Returns True if a week ended."""
+    completed or, if anything was left unticked, failed. Returns True if a week ended.
+
+    Overtime: if you completed at least one day of it, unfinished days get until 12:00 Sunday to
+    be finished (and saved) instead of failing at midnight; the new week is planned meanwhile."""
+    now = _now(today, now)
     today = today or date.today()
     week = state.week
     if not week or not week.calendar:
@@ -471,20 +489,68 @@ def roll_week(state: State, today: date | None = None) -> bool:
     start = date.fromisoformat(week.week_start)
     if week_start_of(today) <= start:
         return False
+    settle_overtime(state, now, force=True)  # an older overtime never overlaps a new one
+    new_start = start + timedelta(days=PLAN_DAYS)
+    deadline = datetime.combine(new_start, time()) + timedelta(hours=OVERTIME_HOURS)
+    unfinished = []
     for day in range(PLAN_DAYS):
         items = week.for_day(day)
         iso = (start + timedelta(days=day)).isoformat()
-        if items and state.day_log.get(iso) != "failed":
-            state.day_log[iso] = "done" if all(i.done for i in items) else "failed"
+        if not items or state.day_log.get(iso) == "failed":
+            continue
+        if all(i.done for i in items):
+            state.day_log[iso] = "done"
+        else:
+            unfinished.append(day)
+    earned = any(state.day_log.get((start + timedelta(days=d)).isoformat()) == "done" for d in range(PLAN_DAYS))
+    if unfinished and earned and week_start_of(today) == new_start and now < deadline:
+        state.overtime = WeekPlan(week.week_start, [copy.copy(i) for i in week.items if i.day in unfinished],
+                                  calendar=True)
+        state.overtime_until = deadline.isoformat(timespec="minutes")
+    else:
+        for day in unfinished:
+            state.day_log[(start + timedelta(days=day)).isoformat()] = "failed"
     return True
 
 
-def replan(state: State, today: date | None = None, keep_today: bool = False) -> None:
+def overtime_days(state: State) -> list[int]:
+    """Days of last week still open in overtime (not yet saved)."""
+    ot = state.overtime
+    if not ot:
+        return []
+    return sorted({i.day for i in ot.items if not ot.day_complete(i.day)})
+
+
+def settle_overtime(state: State, now: datetime | None = None, force: bool = False) -> bool:
+    """Days finished in overtime are saved; once time is up (or everything is saved), the rest
+    fail and overtime ends. Returns True if overtime ended."""
+    ot = state.overtime
+    if not ot:
+        return False
+    now = now or datetime.now()
+    start = date.fromisoformat(ot.week_start)
+    for day in sorted({i.day for i in ot.items}):
+        if ot.day_complete(day):
+            state.day_log[(start + timedelta(days=day)).isoformat()] = "saved"
+    open_days = overtime_days(state)
+    expired = force or not state.overtime_until or now >= datetime.fromisoformat(state.overtime_until)
+    if open_days and not expired:
+        return False
+    for day in open_days:
+        state.day_log[(start + timedelta(days=day)).isoformat()] = "failed"
+    state.overtime, state.overtime_until = None, ""
+    return True
+
+
+def replan(state: State, today: date | None = None, keep_today: bool = False,
+           now: datetime | None = None) -> None:
     """Rebuild this week (Sunday–Saturday) from today onward. Earlier days keep their episodes,
     finished or not. When a new week starts, the old one is settled and a fresh week planned.
     `keep_today` leaves today's episodes as they are and replans only the days after it."""
+    now = _now(today, now)
     today = today or date.today()
-    roll_week(state, today)
+    roll_week(state, today, now)
+    settle_overtime(state, now)  # time up: its episodes go back into the plan
     prune_overrides(state, today)
     mark_watched_items(state)
     first = week_start_of(today)

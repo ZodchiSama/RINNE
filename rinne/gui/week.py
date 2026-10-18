@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import math
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
-    QEasingCurve, QMimeData, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QVariantAnimation, Signal,
+    QEasingCurve, QMimeData, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, QVariantAnimation, Signal,
 )
 from PySide6.QtGui import QColor, QDrag, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -535,6 +535,53 @@ class WeekPage(QWidget):
         self.body = vbox(inner, 18, 28)
         self.celebrate: str | None = None  # ISO date of a day just completed: play the animation
         self._expanded: set[str] = set()  # completed days unfolded by hand
+        self.overtime = self.overtime_left = None
+        QTimer(self, interval=60_000, timeout=self._tick_overtime).start()  # overtime countdown
+
+    def _overtime_card(self, state) -> QWidget:
+        ot = state.overtime
+        start = date.fromisoformat(ot.week_start)
+        until = datetime.fromisoformat(state.overtime_until)
+        frame, lay = card("overtime", margins=18, spacing=10)
+        head = hbox(spacing=10)
+        head.addWidget(label(_("Overtime"), "h2"))
+        self.overtime_left = badge("", "badgeAmber")
+        head.addWidget(self.overtime_left)
+        head.addStretch()
+        lay.addLayout(head)
+        lay.addWidget(label(_("Last week isn't finished, but you completed a day, so you've earned some extra "
+                              "time. Finish these days by {time} to save them; this week's plan is below.").format(
+                                  time=until.strftime("%H:%M")), "muted", wrap=True))
+        for day in scheduler.overtime_days(state):
+            on = start + timedelta(days=day)
+            lay.addWidget(label(strftime(on, "%A, %d %B"), "cardTitle"))
+            flow_host = QWidget()
+            flow = FlowLayout(flow_host, spacing=10)
+            groups: dict[int, list] = {}
+            for n, it in enumerate(ot.items):
+                if it.day == day:
+                    groups.setdefault(it.mal_id, []).append((n, it))
+            for mal_id, entries in groups.items():
+                anime = state.library.get(mal_id)
+                show_card = ShowDayCard(anime, entries, True)
+                show_card.toggled.connect(self.win.toggle_overtime)
+                if anime:
+                    show_card.opened.connect(lambda a=anime: self.win.open_profile(a))
+                flow.addWidget(show_card)
+            lay.addWidget(flow_host)
+        self._tick_overtime()
+        return frame
+
+    def _tick_overtime(self) -> None:
+        """Keep the countdown current (called every minute while overtime runs)."""
+        state = self.win.state
+        if not state.overtime_until or self.overtime_left is None:
+            return
+        left = datetime.fromisoformat(state.overtime_until) - datetime.now()
+        mins_left = max(0, int(left.total_seconds() // 60))
+        h, m = divmod(mins_left, 60)
+        self.overtime_left.setText(_("{h}h {m:02d}m left").format(h=h, m=m) if h
+                                   else _n("{n} minute left", "{n} minutes left", m))
 
     def _add_share_menu(self, widget: QWidget, anime: Anime) -> None:
         """Right-click a card: share the show, or copy its title."""
@@ -613,6 +660,12 @@ class WeekPage(QWidget):
 
         items = week.items if week else []
         rotation = scheduler.current_rotation(state.library)
+
+        # Overtime: last week's unfinished days, above this week's plan, until noon Sunday.
+        self.overtime = self.overtime_left = None
+        if scheduler.overtime_days(state):
+            self.overtime = self._overtime_card(state)
+            self.body.addWidget(self.overtime)
 
         # Stats.
         def mins(its):

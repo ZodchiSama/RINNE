@@ -356,6 +356,7 @@ def stylesheet() -> str:
     QPushButton#link:hover {{ color: {TEXT}; text-decoration: underline; }}
     #tourBubble {{ background: {SURFACE}; border: 1px solid {ACCENT}; border-radius: {px(14)}px; }}
     #tourCounter {{ color: {ACCENT}; font-size: {px(11)}px; font-weight: 800; letter-spacing: 1px; }}
+    #overtime {{ background: {surface}; border: 1px solid {WARN}; border-radius: {px(12)}px; }}
     #settingRow {{ background: {surface}; border: 1px solid {BORDER}; border-radius: {px(10)}px; }}
     #settingTitle {{ font-weight: 700; font-size: {px(14)}px; }}
     /* Settings' section list: on the slideshow it gets a frosted panel like the sidebar, or

@@ -16,7 +16,7 @@
   "<span style='color:{color}'>●</span>  {value}  ·  Ep {episodes_watched} / {value2}": "<span style='color:{color}'>●</span>  {value}  ·  Серия {episodes_watched} / {value2}",
   "<span style='color:{color}'>●</span> {value}": "<span style='color:{color}'>●</span> {value}",
   "A card of your week: the days you completed, episodes and time": "Карточка вашей недели: выполненные дни, серии и время",
-  "A day is complete when you tick everything planned for it. Days still unfinished when the week restarts (00:00 Sunday) count as failed.": "День выполнен, когда отмечено всё, что на него запланировано. Дни, не закрытые к началу новой недели (воскресенье, 00:00), считаются проваленными.",
+  "A day is complete when you tick everything planned for it. If you completed at least one day, days still unfinished when the week restarts (00:00 Sunday) get 12 hours of Overtime: finish them by noon to save them, or they count as failed.": "День выполнен, когда отмечено всё запланированное на него. Если вы выполнили хотя бы один день, незаконченные к началу новой недели (00:00 воскресенья) дни получают 12 часов овертайма: закончите их до полудня, чтобы спасти, иначе они засчитаются как проваленные.",
   "A desktop notification when a show you're watching airs a new episode.": "Уведомление на рабочем столе, когда у тайтла, который вы смотрите, выходит новая серия.",
   "A Halloween theme for October, switched on for you: a harvest moon, cobwebs, bats and a spider. Your own theme comes back in November": "Тема «Хэллоуин» на октябрь включается сама: луна, паутина, летучие мыши и паук. Ваша тема вернётся в ноябре",
   "A new look": "Новый облик",
@@ -325,6 +325,8 @@
   "Keyboard shortcuts": "Сочетания клавиш",
   "Language": "Язык",
   "Last 30 days": "Последние 30 дней",
+  "Last week isn't finished, but you completed a day, so you've earned some extra time. Finish these days by {time} to save them; this week's plan is below.": "Прошлая неделя не закончена, но вы выполнили хотя бы один день и заработали дополнительное время. Закончите эти дни до {time}, чтобы спасти их; план этой недели — ниже.",
+  "Last week saved! Every unfinished day is complete.": "Прошлая неделя спасена! Все незаконченные дни выполнены.",
   "Later": "Позже",
   "Launch quietly in the system tray.": "Тихо запускаться в системном трее.",
   "Leave empty to use Rinne's own Discord app. Set your own to show a different name or art (create one in the <a href='{url}'>Developer Portal</a>).": "Оставьте пустым, чтобы использовать приложение Discord от Rinne. Укажите своё, чтобы показывать другое название или арт (создайте его на <a href='{url}'>Developer Portal</a>).",
@@ -454,6 +456,9 @@
   "Original": "Оригинал",
   "Other": "Другое",
   "Other feedback": "Другой отзыв",
+  "Overtime": "Овертайм",
+  "Overtime is over": "Овертайм закончился",
+  "Overtime!": "Овертайм!",
   "Pace": "Темп",
   "Parent story": "Основная история",
   "Pause": "Пауза",
@@ -539,6 +544,7 @@
   "Saturday evening: how many episodes you watched, what you finished and your streak.": "Вечером в субботу: сколько серий вы посмотрели, что досмотрели и ваша серия дней.",
   "Save card": "Сохранить карточку",
   "Save image…": "Сохранить изображение…",
+  "Saved in Overtime": "Спасён в овертайме",
   "Schedule": "Расписание",
   "Search your list…": "Поиск по списку…",
   "Seasonal picks": "Сезонный подбор",
@@ -672,9 +678,9 @@
   "title": "название",
   "Titles": "Названия",
   "To show details it looks up shows by ID on AniList, and fan art via ani.zip / TheTVDB.": "Сведения о тайтлах берутся по ID с AniList, а фан-арт — через ani.zip / TheTVDB.",
-  "TODAY": "СЕГОДНЯ",
-  "today": "сегодня",
   "Today": "Сегодня",
+  "today": "сегодня",
+  "TODAY": "СЕГОДНЯ",
   "Today's next episode, always one click away.": "Следующая серия на сегодня — всегда в один клик.",
   "Today's plan": "План на сегодня",
   "tomorrow": "завтра",
@@ -691,8 +697,8 @@
   "Unfinished: still waiting": "Не закрыт: ещё ждёт",
   "unknown error": "неизвестная ошибка",
   "Unpin": "Открепить",
-  "Up Next": "Что дальше",
   "Up next": "Дальше",
+  "Up Next": "Что дальше",
   "Up next today": "Дальше сегодня",
   "UP NEXT TODAY": "НА СЕГОДНЯ",
   "Up next: episode {ep}{total} · {progress}": "Дальше: серия {ep}{total} · {progress}",
@@ -801,11 +807,13 @@
   "Zoom {value}%": "Масштаб {value}%",
   "{airing} airing, {backlog} from your backlog": "Онгоингов: {airing}, из бэклога: {backlog}",
   "{days:,.1f} days": "{days:,.1f} дн.",
+  "{days} saved!": "{days}: спасено!",
   "{done} of {planned} days complete": "Выполнено дней: {done} из {planned}",
   "{episode_minutes} min": "{episode_minutes} мин",
   "{episodes_watched} of {value} watched": "Просмотрено {episodes_watched} из {value}",
   "{hours}h {mins:02d}m": "{hours} ч {mins:02d} мин",
   "{h}h {m:02d}m": "{h} ч {m:02d} мин",
+  "{h}h {m:02d}m left": "Осталось {h} ч {m:02d} мин",
   "{m} min": "{m} мин",
   "{m}m": "{m} мин",
   "{name} is now on your Watching list and in this week's plan.": "{name} теперь в списке «Смотрю» и в плане на эту неделю.",
@@ -833,7 +841,7 @@
   "★ {value} fans": "★ {value} фанатов",
   "✓  {n} shows in your library · {watching} watching": "✓  Тайтлов в библиотеке: {n} · смотрю: {watching}",
   "✓ Complete": "✓ Выполнен",
-  "✓ complete · ✕ failed · ! not finished yet · dashed: coming up": "✓ выполнен · ✕ провален · ! ещё не закрыт · пунктир — впереди",
+  "✓ complete · amber ✓ saved in Overtime · ✕ failed · ! not finished yet · dashed: coming up": "✓ выполнен · янтарная ✓ спасён в овертайме · ✕ провален · ! ещё не закончен · пунктир: впереди",
   "✓ Connected as {user}": "✓ Подключено как {user}",
   "✓ Watched": "✓ Просмотрено",
   "⬆  Update to {version}": "⬆  Обновить до {version}",
@@ -859,6 +867,16 @@
     "День выполнен · {n} серия",
     "День выполнен · {n} серии",
     "День выполнен · {n} серий"
+  ],
+  "Days complete ({n} saved in Overtime)": [
+    "Дней выполнено (спасён в овертайме: {n})",
+    "Дней выполнено (спасено в овертайме: {n})",
+    "Дней выполнено (спасено в овертайме: {n})"
+  ],
+  "Last week has {n} unfinished day. You completed a day, so you have until noon to finish it and save it.": [
+    "На прошлой неделе {n} незаконченный день. Вы выполнили хотя бы один день, поэтому у вас есть время до полудня, чтобы закончить его и спасти.",
+    "На прошлой неделе {n} незаконченных дня. Вы выполнили хотя бы один день, поэтому у вас есть время до полудня, чтобы закончить их и спасти.",
+    "На прошлой неделе {n} незаконченных дней. Вы выполнили хотя бы один день, поэтому у вас есть время до полудня, чтобы закончить их и спасти."
   ],
   "Last week: {n} day complete, {failed} failed.": [
     "Прошлая неделя: выполнен {n} день, провалено {failed}.",
@@ -920,6 +938,11 @@
     "{n} дня",
     "{n} дней"
   ],
+  "{n} day is unfinished. You completed a day this week, so you get Overtime: until noon tomorrow to finish it.": [
+    "{n} день не закончен. Вы выполнили день на этой неделе, поэтому получаете овертайм: время до завтрашнего полудня, чтобы его закончить.",
+    "{n} дня не закончены. Вы выполнили день на этой неделе, поэтому получаете овертайм: время до завтрашнего полудня, чтобы их закончить.",
+    "{n} дней не закончены. Вы выполнили день на этой неделе, поэтому получаете овертайм: время до завтрашнего полудня, чтобы их закончить."
+  ],
   "{n} episode": [
     "{n} серия",
     "{n} серии",
@@ -964,6 +987,11 @@
     "Осталась {n} серия: {shows}",
     "Осталось {n} серии: {shows}",
     "Осталось {n} серий: {shows}"
+  ],
+  "{n} minute left": [
+    "Осталась {n} минута",
+    "Осталось {n} минуты",
+    "Осталось {n} минут"
   ],
   "{n} paused or finished show stays on Watching as it is.": [
     "{n} тайтл на паузе или досмотренный остаётся в «Смотрю» как есть.",

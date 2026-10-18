@@ -308,7 +308,9 @@ def test_new_week_settles_the_old_one_on_sunday():
     assert not scheduler.plan_expired(st, saturday)
     next_monday = WEEK_START + timedelta(days=7)  # the next Sunday
     assert scheduler.plan_expired(st, next_monday)
-    scheduler.replan(st, next_monday)
+    from datetime import datetime
+    # After Overtime (noon Sunday): with no day saved, the unfinished ones have failed.
+    scheduler.replan(st, next_monday, now=datetime.combine(next_monday, datetime.min.time()) + timedelta(hours=13))
     log = st.day_log
     assert log[WEEK_START.isoformat()] == "done"
     assert [log[(WEEK_START + timedelta(days=d)).isoformat()] for d in range(1, 7)] == ["failed"] * 6
@@ -1189,3 +1191,61 @@ def test_halloween_theme_once_a_year_and_your_theme_back_after():
     theme.seasonal_switch(s, date(2027, 10, 1))
     assert s.theme == "halloween" and s.theme_before_season == "yotsuba"
     assert "halloween" not in theme.available_themes("midnight", date(2026, 11, 2))
+
+
+# --------------------------------------------------------------------------- overtime
+
+
+def _week_with_gaps():
+    """Sunday done, Monday and Tuesday left unfinished, nothing after (a week about to end)."""
+    st = make_state(show(1, status=WATCHING, episodes_total=50), show(2, status=WATCHING, episodes_total=50),
+                    daily_episodes=[1] * 7)
+    scheduler.replan(st, WEEK_START)
+    for it in st.week.items:  # every day but Monday and Tuesday ticked off
+        it.done = it.day not in (1, 2)
+    scheduler.update_day_log(st)
+    return st
+
+
+def test_overtime_gives_twelve_hours_to_save_unfinished_days():
+    from datetime import datetime
+    st = _week_with_gaps()
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    assert scheduler.overtime_days(st) == [1, 2]
+    assert st.overtime_until == f"{sunday.isoformat()}T12:00"
+    mon, tue = (WEEK_START + timedelta(days=d) for d in (1, 2))
+    assert mon.isoformat() not in st.day_log  # not failed yet
+    leftover = {(i.mal_id, i.episode) for i in st.overtime.items}
+    assert not leftover & {(i.mal_id, i.episode) for i in st.week.items}  # the new week starts after them
+    # Finish Monday in overtime: saved.
+    scheduler.toggle_item(st, st.overtime.for_day(1)[0], sunday)
+    assert st.day_log[mon.isoformat()] == "saved"
+    # Noon: Tuesday fails, overtime ends, and its episode goes back into the plan.
+    tuesday = next((i.mal_id, i.episode) for i in st.overtime.items if i.day == 2)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=12))
+    assert st.overtime is None and st.day_log[tue.isoformat()] == "failed"
+    assert tuesday in {(i.mal_id, i.episode) for i in st.week.items}  # planned again
+
+
+def test_no_overtime_without_a_completed_day_or_after_noon():
+    from datetime import datetime
+    st = make_state(show(1, status=WATCHING, episodes_total=50), daily_episodes=[1] * 7)
+    scheduler.replan(st, WEEK_START)  # nothing ticked all week
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    assert st.overtime is None and list(st.day_log.values()).count("failed") == 7
+    late = _week_with_gaps()  # earned it, but the app was first opened Sunday afternoon
+    scheduler.replan(late, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=14))
+    assert late.overtime is None and late.day_log[(WEEK_START + timedelta(days=1)).isoformat()] == "failed"
+
+
+def test_overtime_survives_saving_and_loading(tmp_path, monkeypatch):
+    from datetime import datetime
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    st = _week_with_gaps()
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    save_state(st)
+    back = load_state()
+    assert scheduler.overtime_days(back) == [1, 2] and back.overtime_until == st.overtime_until

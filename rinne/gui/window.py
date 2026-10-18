@@ -146,6 +146,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         QApplication.instance().installEventFilter(self)
 
         self._midnight = QTimer(self, singleShot=True, timeout=self._check_rollover)
+        self._overtime_end = QTimer(self, singleShot=True, timeout=self._check_rollover)
         self._timer = QTimer(self, interval=15 * 60 * 1000, timeout=self._check_rollover)
         self._timer.start()
         self._check_rollover(refresh=False)
@@ -622,6 +623,14 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
 
     def _check_rollover(self, refresh: bool = True) -> None:
         """A new day can change the plan; a new week (Sunday 00:00) settles the old one."""
+        self._schedule_overtime_end()
+        if self.state.overtime and scheduler.settle_overtime(self.state):
+            # Noon: what wasn't saved fails, and its episodes go back into this week's plan.
+            scheduler.replan(self.state)
+            self.save()
+            if refresh:
+                self.statusBar().showMessage(_("Overtime is over"), 8000)
+                self.refresh()
         if self.state.library and scheduler.plan_expired(self.state):
             old = self.state.week
             scheduler.replan(self.state)
@@ -630,7 +639,16 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
                 start = date.fromisoformat(old.week_start)
                 days = [self.state.day_log.get((start + timedelta(days=d)).isoformat()) for d in range(7)]
                 done, failed = days.count("done"), days.count("failed")
-                if done or failed:
+                pending = len(scheduler.overtime_days(self.state))
+                if pending:
+                    self._schedule_overtime_end()
+                    if self.state.settings.notify_goals:
+                        self.notify(_("Overtime!"), _n(
+                            "Last week has {n} unfinished day. You completed a day, so you have until noon to "
+                            "finish it and save it.",
+                            "Last week has {n} unfinished days. You completed a day, so you have until noon to "
+                            "finish them and save them.", pending))
+                elif done or failed:
                     summary = _n("Last week: {n} day complete, {failed} failed.",
                                  "Last week: {n} days complete, {failed} failed.", done, failed=failed)
                     self.statusBar().showMessage(_("New week! {summary}").format(summary=summary), 15000)
@@ -641,6 +659,13 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             if refresh:
                 self.refresh()
         self._schedule_midnight()
+
+    def _schedule_overtime_end(self) -> None:
+        """Settle overtime right at its deadline (noon Sunday)."""
+        if not self.state.overtime_until:
+            return
+        left = datetime.fromisoformat(self.state.overtime_until) - datetime.now()
+        self._overtime_end.start(max(1000, int(left.total_seconds() * 1000) + 2000))
 
     def _schedule_midnight(self) -> None:
         """Check again just after midnight, so a new week starts right at Sunday 00:00."""
@@ -678,6 +703,26 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         anime = self.state.library.get(mal_id)
         self.toast.show_message(_("{value} · episode {episode} {value2}").format(value=anime.name if anime else 'Episode', episode=episode, value2='watched' if ticked else 'unticked'), _("Undo"),
                                 lambda: self._untoggle(mal_id, episode))
+
+    def toggle_overtime(self, idx: int) -> None:
+        """Tick an episode of last week's overtime; finishing a day there saves it."""
+        ot = self.state.overtime
+        if not ot or idx >= len(ot.items):
+            return
+        item = ot.items[idx]
+        start = date.fromisoformat(ot.week_start)
+        before = set(scheduler.overtime_days(self.state))
+        event = scheduler.toggle_item(self.state, item)
+        saved = sorted(before - set(scheduler.overtime_days(self.state)))
+        self.save()
+        self.refresh()
+        if event.finished:
+            self._on_finished(event.finished)
+        elif not self.state.overtime and saved:
+            self.toast.show_message(_("Last week saved! Every unfinished day is complete."), ms=6000)
+        elif saved:
+            names = ", ".join(strftime(start + timedelta(days=d), "%A") for d in saved)
+            self.toast.show_message(_("{days} saved!").format(days=names), ms=5000)
 
     def _untoggle(self, mal_id: int, episode: int) -> None:
         """Undo a tick (or an untick). The plan may have been rebuilt, so find the episode again."""

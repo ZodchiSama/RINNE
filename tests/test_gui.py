@@ -562,3 +562,27 @@ def test_expired_sign_in_is_shown_and_reconnecting_sends_what_changed(win, app, 
     win.disconnect_account("mal")  # Disconnect forgets the baseline: connecting again starts fresh
     win._keep_or_reset_baseline("mal", "zodchi")
     assert sync.pending_changes(win.state.library, win.state.synced["mal"]) == []
+
+
+def test_overtime_section_saves_last_weeks_days(win, app):
+    from datetime import datetime, timedelta as td
+
+    from rinne import scheduler
+    from rinne.models import ScheduleItem, WeekPlan
+    st = win.state
+    start = date.fromisoformat(st.week.week_start) - td(days=7)
+    watched = st.library[2].episodes_watched
+    # Last week: Monday left one episode of Dandadan unwatched; Sunday was completed.
+    st.overtime = WeekPlan(start.isoformat(), [ScheduleItem(1, 2, watched + 1)], calendar=True)
+    st.overtime_until = (datetime.now() + td(hours=3)).isoformat(timespec="minutes")
+    st.day_log[start.isoformat()] = "done"
+    win._go(0)
+    win.refresh()
+    app.processEvents()
+    assert win.week_page.overtime is not None and "left" in win.week_page.overtime_left.text()
+    win.toggle_overtime(0)
+    app.processEvents()
+    assert st.day_log[(start + td(days=1)).isoformat()] == "saved"
+    assert st.overtime is None and win.week_page.overtime is None
+    assert "saved" in win.toast.text.text()
+    assert scheduler.overtime_days(st) == []
