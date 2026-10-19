@@ -1220,15 +1220,17 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     assert sum(i.done for i in st.overtime.items) == 5 and st.day_log[WEEK_START.isoformat()] == "done"
     mon, tue = (WEEK_START + timedelta(days=d) for d in (1, 2))
     assert mon.isoformat() not in st.day_log  # not failed yet
-    # The new week carries on from where you are: it doesn't skip past overtime's episodes.
-    monday_ep = st.overtime.for_day(1)[0]
-    new = next(i for i in st.week.items if (i.mal_id, i.episode) == (monday_ep.mal_id, monday_ep.episode))
-    # Watching it in the new week ticks it in overtime too, and Monday is saved.
-    scheduler.toggle_item(st, new, sunday)
-    assert monday_ep.done and st.day_log[mon.isoformat()] == "saved"
+    # Overtime's episodes are its own: the new week comes after them (no copy to tick twice).
+    leftover = {(i.mal_id, i.episode) for i in st.overtime.items if not i.done}
+    assert not leftover & {(i.mal_id, i.episode) for i in st.week.items}
+    # Finish Monday in overtime: saved.
+    scheduler.toggle_item(st, st.overtime.for_day(1)[0], sunday)
+    assert st.day_log[mon.isoformat()] == "saved"
+    tuesday = next((i.mal_id, i.episode) for i in st.overtime.items if i.day == 2)
     # Noon: Tuesday fails, overtime ends, and its episode goes back into the plan.
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=24))
     assert st.overtime is None and st.day_log[tue.isoformat()] == "failed"
+    assert tuesday in {(i.mal_id, i.episode) for i in st.week.items}  # unwatched: planned again
 
 
 def test_no_overtime_without_a_completed_day_or_once_sunday_is_over():
@@ -1273,3 +1275,19 @@ def test_overtime_from_the_twelve_hour_rule_gets_the_whole_day():
     st.overtime_until = f"{sunday.isoformat()}T12:00"  # saved by Experimental Build v1.1.5.4
     scheduler.extend_overtime(st)
     assert st.overtime_until == f"{(sunday + timedelta(days=1)).isoformat()}T00:00"
+
+
+def test_a_copy_of_an_overtime_episode_in_the_new_week_is_dropped():
+    """Builds v1.1.5.3–5 planned overtime's episodes into the new week too, so ticking one in
+    overtime ticked "next Monday" as well."""
+    from datetime import datetime
+
+    from rinne.models import ScheduleItem
+    st = _week_with_gaps()
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    ot_ep = st.overtime.for_day(1)[0]
+    st.week.items.append(ScheduleItem(2, ot_ep.mal_id, ot_ep.episode))  # the stale copy
+    st.week.items[-1].done = True
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=20))
+    assert (ot_ep.mal_id, ot_ep.episode) not in {(i.mal_id, i.episode) for i in st.week.items}

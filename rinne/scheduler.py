@@ -83,12 +83,16 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
     kept: list[ScheduleItem] = []
     if state.week and state.week.week_start == iso:
         kept = [i for i in state.week.items if i.day < from_day or i.done]
+    if state.overtime:
+        # Last week's overtime episodes belong to overtime only: a copy in this week (planned by
+        # Experimental Build v1.1.5.3–5) is dropped, so ticking one never ticks "next Monday" too.
+        ot_keys = {(i.mal_id, i.episode) for i in state.overtime.items}
+        kept = [i for i in kept if (i.mal_id, i.episode) not in ot_keys]
 
     sim = {k: copy.copy(a) for k, a in state.library.items()}
-    # Episodes still waiting on an unfinished earlier day are spoken for. (Last week's overtime
-    # episodes aren't: the new week carries on from where you are, and watching one there also
-    # ticks it in overtime, so nothing is skipped.)
-    for it in kept:
+    # Episodes still waiting on an unfinished earlier day, or in last week's overtime, are spoken
+    # for: the new week comes after them. When overtime ends, unwatched ones are planned again.
+    for it in kept + (state.overtime.items if state.overtime else []):
         a = sim.get(it.mal_id)
         if a is not None and not it.done and it.episode > a.episodes_watched:
             a.episodes_watched = it.episode

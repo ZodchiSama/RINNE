@@ -605,8 +605,8 @@ def test_a_second_launch_shows_the_running_window_instead(win, app):
 
 
 def test_overtime_plan_is_rebuilt_from_your_progress_on_startup(app, tmp_path, monkeypatch):
-    """Experimental Build v1.1.5.1 saved a week that skipped past overtime's episodes; a restart
-    during overtime plans today from where you are."""
+    """A restart during overtime plans today again (fixing plans saved by older experimental
+    builds), right after the episodes overtime holds."""
     from datetime import datetime, timedelta as td
 
     from rinne import scheduler
@@ -627,7 +627,7 @@ def test_overtime_plan_is_rebuilt_from_your_progress_on_startup(app, tmp_path, m
     w = window.MainWindow()
     try:
         todays = [i.episode for i in w.state.week.items if i.day == (today - first).days]
-        assert todays and todays[0] == 4  # carries on from episode 4, the one overtime holds
+        assert todays and todays[0] == 5  # right after episode 4, the one overtime holds
     finally:
         w._quitting = True
         w.close()
