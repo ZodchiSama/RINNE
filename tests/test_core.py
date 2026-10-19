@@ -1301,3 +1301,19 @@ def test_stats_show_days_still_open_in_overtime():
     s = stats.compute(st, sunday)
     last_week = dict(s.goal_weeks)[WEEK_START]
     assert last_week[1] == last_week[2] == "open" and last_week[0] == "done"
+
+
+def test_a_reply_that_stalls_is_a_network_error_not_a_crash(monkeypatch):
+    """Windows test: "Something went wrong — TimeoutError: The read operation timed out", once per
+    show being looked up. A stalled reply raises TimeoutError (not URLError)."""
+    import urllib.request
+
+    from rinne import sync
+    def stalls(*a, **k):
+        raise TimeoutError("The read operation timed out")
+    monkeypatch.setattr(urllib.request, "urlopen", stalls)
+    monkeypatch.setattr(mal.time, "sleep", lambda s: None)
+    with pytest.raises(mal.ImportError_):
+        mal._get_json("https://api.jikan.moe/v4/anime/1")
+    with pytest.raises(sync.SyncError):
+        sync._request("https://example.invalid/")

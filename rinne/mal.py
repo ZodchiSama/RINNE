@@ -143,12 +143,13 @@ def _get_json(url: str, headers: dict[str, str] | None = None, retries: int = 3)
             if e.code == 404:
                 raise ImportError_("Not found (user list private or does not exist?).") from e
             raise ImportError_(f"HTTP {e.code} from {urllib.parse.urlparse(url).netloc}") from e
-        except urllib.error.URLError as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            # A server that stalls while sending the reply raises TimeoutError, not URLError.
             if attempt < retries - 1:
                 time.sleep(delay)
                 delay *= 2
                 continue
-            raise ImportError_(f"Network error: {e.reason}") from e
+            raise ImportError_(f"Network error: {getattr(e, 'reason', e)}") from e
     raise ImportError_("Request failed")
 
 

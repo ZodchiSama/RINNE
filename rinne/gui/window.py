@@ -988,6 +988,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def _on_progress(self, n: int, total: int, text: str) -> None:
         self.busy.setRange(0, total)
         self.busy.setValue(n)
+        self._progress_text = text
         self.statusBar().showMessage(text)
 
     def _cancel_worker(self) -> None:
@@ -1005,6 +1006,10 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.save()
         if not self._jobs:
             self.busy.hide()
+            # A job's last progress line ("Looking up …") would otherwise stay for good when it
+            # failed or finished without a message of its own.
+            if self.statusBar().currentMessage() == getattr(self, "_progress_text", None):
+                self.statusBar().clearMessage()
         self.cancel_btn.setVisible(any(w.cancellable for _, w in self._jobs))
         if self._queue and self._exclusive is None:
             fn, args, on_done, wp, c, err = self._queue.pop(0)

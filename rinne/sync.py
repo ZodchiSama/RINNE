@@ -101,8 +101,8 @@ def _request(url: str, data: dict | None = None, method: str = "GET", token: str
         if e.code in (401, 403):
             raise AuthExpired("Sign-in expired") from e
         raise SyncError(f"HTTP {e.code}") from e
-    except urllib.error.URLError as e:
-        raise SyncError(f"Network error: {e.reason}") from e
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:  # TimeoutError: stalled reply
+        raise SyncError(f"Network error: {getattr(e, 'reason', e)}") from e
 
 
 # --------------------------------------------------------------------------- MyAnimeList
@@ -284,8 +284,8 @@ def _shiki(path: str, data: dict | None = None, method: str = "GET", token: str 
             if e.code in (401, 403):
                 raise AuthExpired("Sign-in expired") from e
             raise SyncError(f"HTTP {e.code}") from e
-        except urllib.error.URLError as e:
-            raise SyncError(f"Network error: {e.reason}") from e
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:  # TimeoutError: stalled reply
+            raise SyncError(f"Network error: {getattr(e, 'reason', e)}") from e
     raise SyncError("Shikimori is busy")
 
 
