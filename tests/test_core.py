@@ -1312,3 +1312,15 @@ def test_todays_plan_stays_put_when_something_else_replans():
     st.settings.daily_episodes = [1] * 7  # changing the plan itself rebuilds today
     scheduler.replan(st, wednesday, rebuild_today=True)
     assert len(st.week.for_day(3)) == 1
+
+
+def test_stats_show_days_still_open_in_overtime():
+    from datetime import datetime
+
+    from rinne import stats
+    st = _week_with_gaps()
+    sunday = WEEK_START + timedelta(days=7)
+    scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()))
+    s = stats.compute(st, sunday)
+    last_week = dict(s.goal_weeks)[WEEK_START]
+    assert last_week[1] == last_week[2] == "open" and last_week[0] == "done"

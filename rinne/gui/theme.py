@@ -277,7 +277,8 @@ def stylesheet() -> str:
     QPushButton:disabled {{ color: {FAINT}; }}
     QPushButton#primary {{ background: {grad}; border: none; color: {ON_ACCENT}; }}
     QPushButton#primary:hover {{ background: {grad_hover}; }}
-    QPushButton#ghost {{ background: {rgba(SURFACE, 0.5) if glass else "transparent"};
+    QPushButton#ghost {{ background: {rgba(SURFACE, 0.85) if current == "halloween" else
+                                      rgba(SURFACE, 0.5) if glass else "transparent"};
                          border: 1px solid {BORDER}; }}
     QPushButton#ghost:hover {{ background: {surface_2}; }}
     QPushButton#chip {{

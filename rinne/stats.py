@@ -125,6 +125,10 @@ def _goals(s: Stats, state: State, today: date, first: date) -> None:
     s.goal_streak = run
     week = state.week
     week_start = date.fromisoformat(week.week_start) if week and week.calendar else None
+    ot = state.overtime
+    ot_start = date.fromisoformat(ot.week_start) if ot else None
+    from .scheduler import overtime_days  # (scheduler imports stats lazily too)
+    ot_open = set(overtime_days(state)) if ot else set()
     for k in range(7, -1, -1):
         start = first - timedelta(weeks=k)
         states = []
@@ -136,6 +140,8 @@ def _goals(s: Stats, state: State, today: date, first: date) -> None:
                 states.append("future")
             elif week_start == start and week.for_day(d):
                 states.append("open")  # this week, not finished yet: it can still be
+            elif ot_start == start and d in ot_open:
+                states.append("open")  # last week, still open in Overtime
             else:
                 states.append("none")
         s.goal_weeks.append((start, states))
