@@ -604,9 +604,9 @@ def test_a_second_launch_shows_the_running_window_instead(win, app):
     server.close()
 
 
-def test_overtime_plan_is_rebuilt_from_your_progress_on_startup(app, tmp_path, monkeypatch):
-    """A restart during overtime plans today again (fixing plans saved by older experimental
-    builds), right after the episodes overtime holds."""
+def test_copies_of_overtime_episodes_are_dropped_on_startup(app, tmp_path, monkeypatch):
+    """Experimental builds v1.1.5.3–5 planned overtime's episodes into the new week too; a restart
+    during overtime drops those copies and fills the room, leaving today's other episodes alone."""
     from datetime import datetime, timedelta as td
 
     from rinne import scheduler
@@ -615,19 +615,24 @@ def test_overtime_plan_is_rebuilt_from_your_progress_on_startup(app, tmp_path, m
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(urllib.error.URLError("x")))
-    st = State(library={1: show(1, "Frieren", episodes_watched=3, episodes_total=28)},
-               settings=Settings(check_updates=False, discord_enabled=False, sync_anilist=False))
+    st = State(library={1: show(1, "Frieren", episodes_watched=3, episodes_total=28),
+                        2: show(2, "Dandadan", episodes_watched=0, episodes_total=12)},
+               settings=Settings(check_updates=False, discord_enabled=False, sync_anilist=False,
+                                 daily_episodes=[2] * 7))
     st.onboarded = True
     today = date.today()
     first = scheduler.week_start_of(today)
-    st.week = WeekPlan(first.isoformat(), [ScheduleItem((today - first).days, 1, 9)], calendar=True)  # skipped ahead
+    d = (today - first).days
+    st.week = WeekPlan(first.isoformat(), [ScheduleItem(d, 1, 4), ScheduleItem(d, 2, 1)], calendar=True)
     st.overtime = WeekPlan((first - td(days=7)).isoformat(), [ScheduleItem(1, 1, 4)], calendar=True)
     st.overtime_until = (datetime.now() + td(hours=2)).isoformat(timespec="minutes")
     save_state(st)
     w = window.MainWindow()
     try:
-        todays = [i.episode for i in w.state.week.items if i.day == (today - first).days]
-        assert todays and todays[0] == 5  # right after episode 4, the one overtime holds
+        todays = {(i.mal_id, i.episode) for i in w.state.week.items if i.day == d}
+        assert (1, 4) not in todays  # the copy is gone (it's overtime's)…
+        assert (2, 1) in todays  # …today's own episode stays put…
+        assert len(todays) == 2  # …and the room is filled again
     finally:
         w._quitting = True
         w.close()

@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -120,8 +121,15 @@ def load_state(path: Path | None = None) -> State:
 
 def save_state(state: State, path: Path | None = None) -> None:
     path = path or state_path()
-    tmp = path.with_suffix(".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        # dumps() uses the C encoder; dump() to a file is pure Python and ~20x slower.
-        f.write(json.dumps(state.to_dict(), ensure_ascii=False, separators=(",", ":")))
-    tmp.replace(path)
+    # dumps() uses the C encoder; dump() to a file is pure Python and ~20x slower.
+    data = json.dumps(state.to_dict(), ensure_ascii=False, separators=(",", ":"))
+    # A temporary file of its own for each save, so two saves at once (a background job finishing
+    # during another save) can't move each other's file away mid-write.
+    fd, tmp = tempfile.mkstemp(prefix="state.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

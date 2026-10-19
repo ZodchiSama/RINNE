@@ -70,12 +70,13 @@ def preview_next(state: State, show: Anime, today: date | None = None) -> Sugges
 PLAN_DAYS = 7
 
 
-def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
+def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int | None = None) -> WeekPlan:
     """(Re)plan the Sunday–Saturday week starting at `week_start`, from day offset `from_day`.
 
     Items on earlier days, and items already checked off, are kept: an unfinished earlier day
     waits to be finished, and its episodes aren't planned again. Progress is simulated on copies
-    so the real library is untouched.
+    so the real library is untouched. On `keep_day` (today), episodes already planned stay put
+    as long as their show is still being watched; only room they leave is filled again.
     """
     settings = state.settings
     by_episodes = settings.plan_by == EPISODES
@@ -83,6 +84,12 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
     kept: list[ScheduleItem] = []
     if state.week and state.week.week_start == iso:
         kept = [i for i in state.week.items if i.day < from_day or i.done]
+        if keep_day is not None:
+            def still_wanted(i: ScheduleItem) -> bool:
+                a = state.library.get(i.mal_id)
+                return (a is not None and a.status == WATCHING and not a.paused
+                        and i.episode > a.episodes_watched)
+            kept += [i for i in state.week.items if i.day == keep_day and not i.done and still_wanted(i)]
     if state.overtime:
         # Last week's overtime episodes belong to overtime only: a copy in this week (planned by
         # Experimental Build v1.1.5.3–5) is dropped, so ticking one never ticks "next Monday" too.
@@ -136,7 +143,7 @@ def build_week(state: State, week_start: date, from_day: int = 0) -> WeekPlan:
         budget = settings.day_amount(on.weekday())
         per_show: dict[int, int] = {}
         for it in kept:
-            if it.day == day and it.done:
+            if it.day == day:  # ticked already, or kept on today: it takes its share of the day
                 a = sim.get(it.mal_id)
                 budget -= cost(a) if a else 0
                 per_show[it.mal_id] = per_show.get(it.mal_id, 0) + 1
@@ -241,13 +248,13 @@ def move_show(state: State, mal_id: int, from_date: date, to_date: date, today: 
         return
     state.moves.append({"mal_id": mal_id, "from": from_date.isoformat(), "to": to_date.isoformat(),
                         "count": count})
-    replan(state, today)
+    replan(state, today, rebuild_today=True)
 
 
 def reorder_day(state: State, on: date, mal_ids: list[int], today: date | None = None) -> None:
     """Set the order of shows on one day."""
     state.day_order[on.isoformat()] = list(mal_ids)
-    replan(state, today)
+    replan(state, today, rebuild_today=True)
 
 
 def prune_overrides(state: State, today: date | None = None) -> None:
@@ -420,7 +427,7 @@ def reschedule_missed(state: State, today: date | None = None) -> int:
     iso = today.isoformat()
     state.moves = [m for m in state.moves if m.get("from", "") < iso and m.get("to", "") < iso]
     state.day_order = {k: v for k, v in state.day_order.items() if k < iso}
-    replan(state, today)
+    replan(state, today, rebuild_today=True)
     return len(moved)
 
 
@@ -561,21 +568,29 @@ def settle_overtime(state: State, now: datetime | None = None, force: bool = Fal
 
 
 def replan(state: State, today: date | None = None, keep_today: bool = False,
-           now: datetime | None = None) -> None:
+           now: datetime | None = None, rebuild_today: bool = False) -> None:
     """Rebuild this week (Sunday–Saturday) from today onward. Earlier days keep their episodes,
     finished or not. When a new week starts, the old one is settled and a fresh week planned.
-    `keep_today` leaves today's episodes as they are and replans only the days after it."""
+
+    Today's planned episodes stay put (a day you've seen shouldn't reshuffle because a status
+    changed or a sync came in); a show that left your Watching list gives up its place, and the
+    room is filled again. `rebuild_today` plans today from scratch: for changes you make to the
+    plan itself (the day's amount, moving or reordering shows, planning settings).
+    `keep_today` leaves today's episodes exactly as they are and replans only the days after it."""
     now = _now(today, now)
     today = today or date.today()
     roll_week(state, today, now)
-    settle_overtime(state, now)  # time up: its episodes go back into the plan
+    if settle_overtime(state, now):  # time up: its unwatched episodes go back into the plan
+        rebuild_today = True
     prune_overrides(state, today)
     mark_watched_items(state)
     first = week_start_of(today)
     if not (state.week and state.week.calendar and state.week.week_start == first.isoformat()):
         state.week = None  # a new week, or a rolling plan from before 1.0
         keep_today = False
-    state.week = build_week(state, first, (today - first).days + (1 if keep_today else 0))
+    offset = (today - first).days
+    keep_day = None if keep_today or rebuild_today else offset
+    state.week = build_week(state, first, offset + (1 if keep_today else 0), keep_day)
     update_day_log(state)
 
 

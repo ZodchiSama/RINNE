@@ -152,8 +152,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         scheduler.extend_overtime(self.state)  # before anything decides it's over
         self._check_rollover(refresh=False)
         if self.state.overtime:
-            # Overtime runs across a restart: plan today from where you are (plans saved by
-            # Experimental Build v1.1.5.1 skipped past overtime's episodes).
+            # Overtime runs across a restart: replan so copies of overtime's episodes in this week
+            # (saved by older experimental builds) are dropped. Today's own plan stays put.
             scheduler.replan(self.state)
             self.save()
         self._configure_backdrop()
@@ -606,8 +606,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             self.welcome.refresh()
         self.refresh_pages()
 
-    def replan(self) -> None:
-        scheduler.replan(self.state)
+    def replan(self, rebuild_today: bool = False) -> None:
+        scheduler.replan(self.state, rebuild_today=rebuild_today)
         self.save()
         self.refresh()
 
@@ -636,8 +636,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         """A new day can change the plan; a new week (Sunday 00:00) settles the old one."""
         self._schedule_overtime_end()
         if self.state.overtime and scheduler.settle_overtime(self.state):
-            # Noon: what wasn't saved fails, and its episodes go back into this week's plan.
-            scheduler.replan(self.state)
+            # Time's up: what wasn't saved fails, and its episodes go back into this week's plan.
+            scheduler.replan(self.state, rebuild_today=True)
             self.save()
             if refresh:
                 self.statusBar().showMessage(_("Overtime is over"), 8000)
@@ -761,12 +761,12 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         """Per-show planning controls: paused / pinned / pace."""
         for key, value in values.items():
             setattr(anime, key, value)
-        self.replan()
+        self.replan(rebuild_today=True)
 
     def change_day_amount(self, day: int, delta: int) -> None:
         s = self.state.settings
         s.set_day_amount(day, max(0, s.day_amount(day) + delta))
-        self.replan()
+        self.replan(rebuild_today=True)
 
     def edit_progress(self, anime: Anime) -> None:
         maximum = anime.episodes_total or 9999
@@ -798,7 +798,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
                         "reasons": [t for p, t in sug.reasons if p > 0][:4] if sug else []}
         anime.status = WATCHING
         anime.started_on = date.today().isoformat()
-        self.replan()
+        self.replan(rebuild_today=True)
         self._nav_to(0)
         self.statusBar().showMessage(_("Started {name}").format(name=anime.name), 5000)
 
@@ -809,7 +809,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             self.save()
             return
         lu = dlg.result
-        self.replan()
+        self.replan(rebuild_today=True)
         self._nav_to(0)
         self.toast.show_message(_("Watching list rebuilt: {start} started, {hold} put On Hold").format(
             start=len(lu.start), hold=len(lu.hold)), ms=5000)
@@ -863,7 +863,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def finish_welcome(self, tour: bool) -> None:
         self.state.onboarded = True
         self.state.settings.last_seen_version = __version__
-        scheduler.replan(self.state)
+        scheduler.replan(self.state, rebuild_today=True)
         self.save()
         self.shell.setCurrentWidget(self.main_view)
         self.statusBar().setVisible(not theme.COMPACT)
@@ -913,7 +913,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         """Called by the Settings page after it changes a setting."""
         s = self.state.settings
         if kind == "replan":
-            scheduler.replan(self.state)
+            scheduler.replan(self.state, rebuild_today=True)
             self.save()
             self.refresh_pages(skip=self.settings_page)
             return
@@ -948,7 +948,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         models.title_language = state.settings.title_language
         self.save()
         self._restyle()
-        self.replan()
+        self.replan(rebuild_today=True)
         self.statusBar().showMessage(_("Backup restored"), 6000)
 
     def reset_settings(self) -> None:
@@ -962,7 +962,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         models.title_language = fresh.title_language
         self.save()
         self._restyle()
-        self.replan()
+        self.replan(rebuild_today=True)
 
     # ------------------------------------------------------------------ background work
 

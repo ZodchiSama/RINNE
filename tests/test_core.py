@@ -1291,3 +1291,24 @@ def test_a_copy_of_an_overtime_episode_in_the_new_week_is_dropped():
     st.week.items[-1].done = True
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=20))
     assert (ot_ep.mal_id, ot_ep.episode) not in {(i.mal_id, i.episode) for i in st.week.items}
+
+
+def test_todays_plan_stays_put_when_something_else_replans():
+    """A status change (or a sync) replanned the whole of today: Saturday's 7th Prince and
+    2.5 Dimensional appeared in place of what had been planned."""
+    st = make_state(*[show(i, status=WATCHING, episodes_total=50) for i in range(1, 5)], daily_episodes=[2] * 7)
+    wednesday = WEEK_START + timedelta(days=3)
+    scheduler.replan(st, wednesday)
+    today = sorted((i.mal_id, i.episode) for i in st.week.for_day(3))
+    other = next(m for m in range(1, 5) if m not in {t[0] for t in today})
+    st.library[other].status = ON_HOLD  # not today's show
+    scheduler.replan(st, wednesday)
+    assert sorted((i.mal_id, i.episode) for i in st.week.for_day(3)) == today
+    gone = today[0][0]
+    st.library[gone].status = ON_HOLD  # one of today's shows leaves: its place is filled
+    scheduler.replan(st, wednesday)
+    now = {(i.mal_id, i.episode) for i in st.week.for_day(3)}
+    assert today[1] in now and gone not in {m for m, _e in now} and len(now) == 2
+    st.settings.daily_episodes = [1] * 7  # changing the plan itself rebuilds today
+    scheduler.replan(st, wednesday, rebuild_today=True)
+    assert len(st.week.for_day(3)) == 1
