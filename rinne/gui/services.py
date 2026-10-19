@@ -583,8 +583,14 @@ class ServicesMixin:
         def job(entries, cid, progress, should_stop):
             return mal.enrich(entries, cid, progress, should_stop, force=force)
 
+        def failed(msg: str) -> None:
+            # Runs in the background: no dialog. Shows it couldn't reach are retried next time.
+            log.info("Updating show details stopped: %s", msg)
+            self.statusBar().showMessage(_("Couldn't update every show's details — Rinne tries again later"), 8000)
+            self.replan()
+
         self._run(job, (wanted, self.state.settings.mal_api_client_id()), self._enriched,
-                  cancellable=True)
+                  cancellable=True, on_error=failed)
 
     def _enriched(self, count: int) -> None:
         self.statusBar().showMessage(_("Updated details for {count} shows").format(count=count), 8000)
