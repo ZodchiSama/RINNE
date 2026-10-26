@@ -16,6 +16,8 @@ def _windows_setup() -> None:
 
 
 def main() -> int:
+    from ..net import use_bundled_certificates
+    use_bundled_certificates()  # before anything goes online (the self-test checks HTTPS too)
     if "--selftest" in sys.argv:
         from ..selftest import run
         i = sys.argv.index("--selftest")

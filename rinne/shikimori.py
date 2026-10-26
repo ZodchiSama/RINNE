@@ -20,6 +20,7 @@ from .models import (
     Anime,
 )
 from .storage import cache_dir
+from .i18n import _, _n
 
 API = "https://shikimori.io/api"
 PAGE = 5000  # list entries per request; a page with one extra entry means there are more
@@ -63,7 +64,7 @@ def fetch_user_list(nickname: str, progress=None, token: str = "") -> list[Anime
     """A user's anime list (private too, with the owner's `token`). Russian titles come along."""
     nickname = nickname.strip()
     if progress:
-        progress(0, 0, f"Fetching {nickname}'s Shikimori list…")
+        progress(0, 0, _("Fetching {name}'s Shikimori list…").format(name=nickname))
     rates, page = [], 1
     while True:
         try:
@@ -80,7 +81,7 @@ def fetch_user_list(nickname: str, progress=None, token: str = "") -> list[Anime
             raise ImportError_(f"Couldn't reach Shikimori: {getattr(e, 'reason', e)}") from e
         rates += batch[:PAGE]
         if progress:
-            progress(len(rates), 0, f"Fetched {len(rates)} entries…")
+            progress(len(rates), 0, _n("Fetched {n} entry…", "Fetched {n} entries…", len(rates)))
         if len(batch) <= PAGE:
             break
         page += 1
@@ -104,7 +105,7 @@ def fetch_user_list(nickname: str, progress=None, token: str = "") -> list[Anime
             aired_from=a.get("aired_on") or "",
         ))
     if progress:
-        progress(len(entries), len(entries), f"{len(entries)} shows from Shikimori")
+        progress(len(entries), len(entries), _n("{n} show from Shikimori", "{n} shows from Shikimori", len(entries)))
     return entries
 
 
@@ -138,7 +139,7 @@ def russian_titles(mal_ids: Iterable[int], progress=None) -> dict[int, str]:
     for n in range(0, len(todo), BATCH):
         chunk = todo[n:n + BATCH]
         if progress:
-            progress(n, len(todo), "Fetching Russian titles from Shikimori…")
+            progress(n, len(todo), _("Fetching Russian titles from Shikimori…"))
         try:
             found = _get("animes", {"ids": ",".join(map(str, chunk)), "limit": BATCH})
         except (urllib.error.URLError, TimeoutError, ConnectionError, ImportError_):

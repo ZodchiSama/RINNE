@@ -58,6 +58,12 @@ def run(report: str | None) -> int:
             raise RuntimeError(f"no TLS backend (available: {QSslSocket.availableBackends()})")
         return f"Qt TLS backend: {QSslSocket.activeBackend()}"
 
+    def certificates():
+        import certifi
+        if not Path(certifi.where()).is_file():
+            raise FileNotFoundError(f"certifi's cacert.pem isn't bundled ({certifi.where()})")
+        return f"certifi {certifi.__version__} bundled"
+
     def https():
         from .anilist import lookup
         a = lookup(1)  # Cowboy Bebop
@@ -78,6 +84,7 @@ def run(report: str | None) -> int:
     check("bundled assets", assets)
     check("translations", translations)
     check("TLS support", tls)
+    check("trusted certificates", certificates)
     check("HTTPS to AniList", https)
     check("main window", window)
     lines.append("RESULT: " + ("OK" if ok else "FAILED"))
