@@ -4,6 +4,13 @@ Notes wrapped in N_ are translated when shown."""
 from .i18n import N_
 
 CHANGELOG: list[tuple[str, str, list[str]]] = [
+    ("1.1.7", N_("Steadier connections"), [
+        N_("Windows: show details, artwork and episode titles load on every PC. On some (often fresh) Windows installs, AniList failed with a certificate error"),
+        N_("A slow or stalled connection no longer pops up “Something went wrong”, once for every show being looked up"),
+        N_("If show details can't be updated, Rinne says so quietly in the status bar and tries again later"),
+        N_("The status bar no longer stays stuck on “Looking up …”"),
+        N_("Progress messages in the status bar are now translated, so they appear in Russian too"),
+    ]),
     ("1.1.6", N_("Overtime"), [
         N_("Overtime: if a week ends with unfinished days and you completed at least one, you get all of Sunday to finish and save them, with the new week just below"),
         N_("Build my Watching list: Rinne goes through your whole list and picks the shows to watch now. Choose how many, and how many currently airing"),

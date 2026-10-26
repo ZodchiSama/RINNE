@@ -1317,3 +1317,24 @@ def test_a_reply_that_stalls_is_a_network_error_not_a_crash(monkeypatch):
         mal._get_json("https://api.jikan.moe/v4/anime/1")
     with pytest.raises(sync.SyncError):
         sync._request("https://example.invalid/")
+
+
+def test_https_trusts_bundled_certificates(monkeypatch):
+    """Windows 11 VM: "certificate verify failed: unable to get local issuer certificate" for
+    AniList, because a fresh Windows only has a few root certificates."""
+    import ssl
+    import urllib.request
+
+    import certifi
+
+    from rinne import net
+    installed = {}
+    monkeypatch.setattr(urllib.request, "install_opener", lambda o: installed.setdefault("opener", o))
+    loaded = []
+    real = ssl.SSLContext.load_verify_locations
+    monkeypatch.setattr(ssl.SSLContext, "load_verify_locations",
+                        lambda self, cafile=None, *a, **k: (loaded.append(cafile), real(self, cafile, *a, **k))[1])
+    assert net.use_bundled_certificates()
+    assert certifi.where() in loaded and "opener" in installed
+    handler = next(h for h in installed["opener"].handlers if isinstance(h, urllib.request.HTTPSHandler))
+    assert handler._context.verify_mode == ssl.CERT_REQUIRED  # still verifies, with more roots

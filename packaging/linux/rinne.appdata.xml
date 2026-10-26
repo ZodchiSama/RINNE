@@ -76,6 +76,17 @@
     <keyword>watchlist</keyword>
   </keywords>
   <releases>
+    <release version="1.1.7" date="2026-10-26">
+      <description>
+        <ul>
+          <li>Windows: show details, artwork and episode titles load on every PC. On some (often fresh) Windows installs, AniList failed with a certificate error</li>
+          <li>A slow or stalled connection no longer pops up “Something went wrong”, once for every show being looked up</li>
+          <li>If show details can't be updated, Rinne says so quietly in the status bar and tries again later</li>
+          <li>The status bar no longer stays stuck on “Looking up …”</li>
+          <li>Progress messages in the status bar are now translated, so they appear in Russian too</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.6" date="2026-10-19">
       <description>
         <ul>

@@ -34,6 +34,7 @@ from .models import (
     WEEKDAYS,
     Anime,
 )
+from .i18n import _, _n
 from .storage import cache_dir
 
 MAL_API = "https://api.myanimelist.net/v2"
@@ -216,7 +217,7 @@ def fetch_mal_list(username: str, client_id: str, progress: Progress | None = No
             _apply_mal_node(anime, node)
             entries.append(anime)
         if progress:
-            progress(len(entries), 0, f"Fetched {len(entries)} entries…")
+            progress(len(entries), 0, _n("Fetched {n} entry…", "Fetched {n} entries…", len(entries)))
         url = data.get("paging", {}).get("next")
     return entries
 
@@ -337,7 +338,7 @@ def _enrich_fallback(
         if should_stop and should_stop():
             break
         if progress:
-            progress(n, len(todo), f"Looking up {anime.title}")
+            progress(n, len(todo), _("Looking up {name}").format(name=anime.name))
         # Airing shows change week to week; finished ones can be cached for a long time.
         max_age = 3 if anime.airing_status in ("", CURRENTLY_AIRING, NOT_YET_AIRED) else 60
         try:

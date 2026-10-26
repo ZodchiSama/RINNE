@@ -19,6 +19,7 @@ from .models import (
     CURRENTLY_AIRING, FINISHED_AIRING, META_VERSION, NOT_YET_AIRED, Anime,
 )
 from .storage import cache_dir
+from .i18n import _
 
 API = "https://graphql.anilist.co"
 BATCH = 50
@@ -224,7 +225,7 @@ def enrich(
             break
         chunk = pending[start:start + BATCH]
         if progress:
-            progress(start, len(pending), f"Fetching details from AniList ({start}/{len(pending)})…")
+            progress(start, len(pending), _("Fetching details from AniList ({done}/{total})…").format(done=start, total=len(pending)))
         try:
             data = query(BATCH_QUERY, {"ids": [a.mal_id for a in chunk], "page": 1})
         except AniListError:
@@ -268,7 +269,7 @@ def fetch_user_list(username: str, progress=None, token: str = "") -> tuple[list
     Returns (entries, skipped) — entries without a MyAnimeList id can't be tracked and are skipped."""
     from .mal import ImportError_
     if progress:
-        progress(0, 0, f"Fetching {username}'s AniList list…")
+        progress(0, 0, _("Fetching {name}'s AniList list…").format(name=username))
     try:
         data = query(LIST_QUERY, {"name": username.strip()}, token=token)
     except AniListError as e:
@@ -336,7 +337,7 @@ def upcoming(anilist_id: int, max_hops: int = 8) -> list[dict]:
     if media.get("status") in LIVE:
         found[media["id"]] = {"node": media, "relation": "SELF", "via": None}
     via = None
-    for _ in range(max_hops):
+    for _hop in range(max_hops):
         seen.add(media["id"])
         sequels = []
         for e in (media.get("relations") or {}).get("edges", []):

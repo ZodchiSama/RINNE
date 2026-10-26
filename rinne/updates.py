@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from . import USER_AGENT, __version__
+from .i18n import _
 
 LATEST_URL = "https://api.github.com/repos/ZodchiSama/RINNE/releases/latest"
 
@@ -100,7 +101,7 @@ def download(asset: dict, progress=None, should_stop=None) -> Path:
             sha.update(chunk)
             done += len(chunk)
             if progress:
-                progress(done // 1024, max(1, total // 1024), f"Downloading {asset['name']}…")
+                progress(done // 1024, max(1, total // 1024), _("Downloading {name}…").format(name=asset['name']))
     if asset.get("size") and done != asset["size"]:
         raise OSError(f"Download incomplete ({done} of {asset['size']} bytes)")
     digest = asset.get("digest") or ""
