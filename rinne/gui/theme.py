@@ -77,11 +77,11 @@ PALETTES: dict[str, dict] = {
 
 
 def available_themes(current_theme: str = "", today=None) -> dict[str, dict]:
-    """The themes to offer: seasonal ones (e.g. Halloween) only in their month, or while in use."""
+    """The themes to offer: seasonal ones (e.g. Halloween) only in their month (October 1–31).
+    Outside it they're hidden, and seasonal_switch() moves anyone still using one to another."""
     from datetime import date
     month = (today or date.today()).month
-    return {k: p for k, p in PALETTES.items()
-            if not p.get("seasonal") or p["seasonal"] == month or k == current_theme}
+    return {k: p for k, p in PALETTES.items() if not p.get("seasonal") or p["seasonal"] == month}
 
 
 def seasonal_switch(settings, today=None) -> bool:

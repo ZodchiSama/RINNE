@@ -471,8 +471,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._nav_to(self._back_to)
 
     def set_theme(self, name: str) -> None:
-        if not name or name == theme.current:
-            return
+        if not name or name == theme.current or name not in theme.available_themes():
+            return  # (a seasonal theme outside its month, e.g. from a card left open past midnight)
         self.state.settings.theme = name
         self._restyle()
 
