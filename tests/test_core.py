@@ -1350,3 +1350,12 @@ def test_halloween_ends_in_november_even_when_picked_by_hand():
     theme.seasonal_switch(s, date(2026, 10, 5))
     assert theme.seasonal_switch(s, date(2026, 11, 1)) and s.theme == "yotsuba"
     assert not theme.seasonal_switch(s, date(2026, 11, 2))  # nothing more to do
+
+
+def test_halloween_is_only_offered_in_october():
+    from rinne.gui import theme
+    for day in (date(2026, 10, 1), date(2026, 10, 31)):
+        assert "halloween" in theme.available_themes(today=day)
+    for day in (date(2026, 9, 30), date(2026, 11, 1), date(2027, 1, 15)):
+        offered = theme.available_themes("halloween", today=day)  # hidden even if still selected
+        assert "halloween" not in offered and "midnight" in offered

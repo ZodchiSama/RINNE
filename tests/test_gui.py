@@ -644,7 +644,8 @@ def test_halloween_ends_at_midnight_with_rinne_running(win, app, monkeypatch):
     from datetime import date as real_date
 
     from rinne.gui import theme
-    win.set_theme("halloween")
+    win.state.settings.theme = "halloween"  # (set directly: set_theme refuses it outside October)
+    win._restyle()
     win.state.settings.theme_before_season = "light"
     win.state.settings.seasonal_theme_shown = "2026-halloween"
 
@@ -657,3 +658,26 @@ def test_halloween_ends_at_midnight_with_rinne_running(win, app, monkeypatch):
     app.processEvents()
     assert win.state.settings.theme == "light" and theme.current == "light"
     assert "Light" in win.toast.text.text()
+
+
+def test_halloween_cant_be_picked_outside_october(win, app, monkeypatch):
+    from datetime import date as real_date
+
+    from rinne.gui import theme
+
+    class November(real_date):
+        @classmethod
+        def today(cls):
+            return real_date(2026, 11, 3)
+    win.state.settings.theme = "midnight"  # (in October the window may have started on Halloween)
+    win._restyle()
+    monkeypatch.setattr("datetime.date", November)
+    win.set_theme("halloween")  # e.g. a theme card left on screen past midnight
+    assert theme.current == "midnight" and win.state.settings.theme == "midnight"
+    win.open_settings("appearance")
+    app.processEvents()
+    from PySide6.QtWidgets import QLabel
+    names = {lbl.text() for card in win.settings_page.findChildren(QWidget)
+             if card.objectName() == "themeCard" and card.isVisible()
+             for lbl in card.findChildren(QLabel)}
+    assert "Midnight" in names and "Halloween" not in names
