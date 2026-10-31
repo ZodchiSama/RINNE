@@ -9,7 +9,9 @@ from datetime import date
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Always offscreen: desktops often set QT_QPA_PLATFORM themselves (e.g. "wayland;xcb"), and then
+# test windows, and any dialog waiting for a click, appeared on screen and stalled the run.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QThread  # noqa: E402
@@ -18,6 +20,29 @@ from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget  # noqa
 
 from rinne.models import FINISHED_AIRING, Anime, Settings  # noqa: E402
 from rinne.storage import State, load_state, save_state  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_waiting_popups(monkeypatch):
+    """A popup that waits for a click fails the test at once instead of stalling the run.
+    Tests that expect one patch its exec() themselves."""
+    from PySide6.QtWidgets import QDialog, QMessageBox
+
+    popups: list[str] = []  # opened from timers too, where raising wouldn't reach the test
+
+    def opened(self, *a, **k):
+        popups.append(self.windowTitle())
+        return 0
+
+    def box(parent, title, *a, **k):
+        popups.append(title)
+        return QMessageBox.StandardButton.NoButton
+    monkeypatch.setattr(QDialog, "exec", opened)
+    for name in ("warning", "information", "question", "critical"):
+        monkeypatch.setattr(QMessageBox, name, box)
+    yield
+    QApplication.processEvents()
+    assert not popups, f"popups opened that would wait for a click: {popups}"
 
 
 @pytest.fixture(scope="session")
@@ -591,10 +616,11 @@ def test_copies_of_overtime_episodes_are_dropped_on_startup(app, tmp_path, monke
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(urllib.error.URLError("x")))
+    from rinne import __version__
     st = State(library={1: show(1, "Frieren", episodes_watched=3, episodes_total=28),
                         2: show(2, "Dandadan", episodes_watched=0, episodes_total=12)},
                settings=Settings(check_updates=False, discord_enabled=False, sync_anilist=False,
-                                 daily_episodes=[2] * 7))
+                                 daily_episodes=[2] * 7, last_seen_version=__version__))
     st.onboarded = True
     today = date.today()
     first = scheduler.week_start_of(today)
@@ -612,3 +638,22 @@ def test_copies_of_overtime_episodes_are_dropped_on_startup(app, tmp_path, monke
     finally:
         w._quitting = True
         w.close()
+
+
+def test_halloween_ends_at_midnight_with_rinne_running(win, app, monkeypatch):
+    from datetime import date as real_date
+
+    from rinne.gui import theme
+    win.set_theme("halloween")
+    win.state.settings.theme_before_season = "light"
+    win.state.settings.seasonal_theme_shown = "2026-halloween"
+
+    class November(real_date):
+        @classmethod
+        def today(cls):
+            return real_date(2026, 11, 1)
+    monkeypatch.setattr("datetime.date", November)
+    win._check_rollover()
+    app.processEvents()
+    assert win.state.settings.theme == "light" and theme.current == "light"
+    assert "Light" in win.toast.text.text()

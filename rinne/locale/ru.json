@@ -202,8 +202,8 @@
   "Episode {next_episode} is out.": "Вышла серия {next_episode}.",
   "episode {n}": "серия {n}",
   "Episode {n}": "Серия {n}",
-  "episode {n} of {total}": "серия {n} из {total}",
   "Episode {n} of {total}": "Серия {n} из {total}",
+  "episode {n} of {total}": "серия {n} из {total}",
   "Episode {watched} of {total}": "Серия {watched} из {total}",
   "Episodes": "Серии",
   "Episodes in the last 7 days": "Серий за последние 7 дней",
@@ -306,7 +306,6 @@
   "Import MAL export file": "Импорт файла экспорта MAL",
   "Import without connecting?": "Импортировать без подключения?",
   "Import your list": "Импорт списка",
-  "Imported {n} shows from AniList · {skipped} without a MyAnimeList entry couldn't be added": "Импортировано из AniList: {n} · без записи на MyAnimeList не добавлено: {skipped}",
   "Imported: {added} new, {updated} updated": "Импортировано: новых — {added}, обновлено — {updated}",
   "Importing by username uses the official MAL API, which needs a free Client ID (myanimelist.net/apiconfig → Create ID, app type “other”).<br><br>Paste it in Settings, or use <b>From MAL export file</b> instead.": "Импорт по имени использует официальный API MAL, которому нужен бесплатный Client ID (myanimelist.net/apiconfig → Create ID, тип приложения «other»).<br><br>Вставьте его в настройках или используйте <b>файл экспорта MAL</b>.",
   "Imports, caches and backups. Accounts are under Accounts.": "Импорт, кэши и резервные копии. Подключение аккаунтов — в разделе «Аккаунты».",
@@ -679,6 +678,7 @@
   "The Update button in the sidebar and Settings → About also take you there.": "Туда же ведут кнопка обновления на боковой панели и Настройки → О программе.",
   "The update couldn't be downloaded: {error}": "Не удалось загрузить обновление: {error}",
   "Theme": "Тема",
+  "Theme changed to {name} for the new season": "Тема сменилась на {name} в честь нового сезона",
   "Themes, the background slideshow and interface size.": "Темы, слайд-шоу на фоне и размер интерфейса.",
   "Themes, the background slideshow, notifications, Discord and more. That's the tour — enjoy Rinne!": "Темы, слайд-шоу на фоне, уведомления, Discord и не только. Обзор окончен — приятного просмотра!",
   "There's no next season and nothing on your Plan to Watch list to take its place.": "Следующего сезона нет, а в «Запланировано» нечем его заменить.",
@@ -691,8 +691,8 @@
   "Ticking an episode no longer reshuffles the days after it": "Отметка серии больше не перемешивает следующие дни",
   "Time per image": "Время показа изображения",
   "Time watched, all time": "Время просмотра за всё время",
-  "title": "название",
   "Title": "Название",
+  "title": "название",
   "Titles": "Названия",
   "To show details it looks up shows by ID on AniList, and fan art via ani.zip / TheTVDB.": "Сведения о тайтлах берутся по ID с AniList, а фан-арт — через ani.zip / TheTVDB.",
   "TODAY": "СЕГОДНЯ",
@@ -715,17 +715,16 @@
   "Unfinished: still waiting": "Не закрыт: ещё ждёт",
   "unknown error": "неизвестная ошибка",
   "Unpin": "Открепить",
-  "Up Next": "Что дальше",
   "Up next": "Дальше",
-  "UP NEXT TODAY": "НА СЕГОДНЯ",
+  "Up Next": "Что дальше",
   "Up next today": "Дальше сегодня",
+  "UP NEXT TODAY": "НА СЕГОДНЯ",
   "Up next: episode {ep}{total} · {progress}": "Дальше: серия {ep}{total} · {progress}",
   "Up next: {name} — ep {value}": "Дальше: {name} — серия {value}",
   "Update available": "Доступно обновление",
   "Update failed": "Обновление не удалось",
   "Update now": "Обновить сейчас",
   "Update ready": "Обновление готово",
-  "Updated details for {count} shows": "Обновлены сведения о тайтлах: {count}",
   "Updates": "Обновления",
   "Updates install themselves: Rinne downloads, checks and restarts into the new version": "Обновления устанавливаются сами: Rinne загружает, проверяет и перезапускается в новой версии",
   "Used by “Import from MAL username”.": "Используется для «Импорта по имени на MAL».",
@@ -814,8 +813,8 @@
   "Your Plan to Watch list is empty.": "Ваш список «Запланировано» пуст.",
   "Your Watching list is empty": "Ваш список «Смотрю» пуст",
   "Your watching, by the numbers.": "Ваш просмотр в цифрах.",
-  "Your week": "Ваша неделя",
   "Your Week": "Ваша неделя",
+  "Your week": "Ваша неделя",
   "Your Week / Up Next / Library / Stats": "Ваша неделя / Что дальше / Библиотека / Статистика",
   "Your week at a glance": "Неделя одним взглядом",
   "Your week ends at midnight": "Неделя заканчивается в полночь",
@@ -828,8 +827,6 @@
   "{airing} airing, {backlog} from your backlog": "Онгоингов: {airing}, из бэклога: {backlog}",
   "{days:,.1f} days": "{days:,.1f} дн.",
   "{days} saved!": "{days}: спасено!",
-  "{done} / {total} episodes": "Серий: {done} / {total}",
-  "{done} of {planned} days complete": "Выполнено дней: {done} из {planned}",
   "{episode_minutes} min": "{episode_minutes} мин",
   "{episodes_watched} of {value} watched": "Просмотрено {episodes_watched} из {value}",
   "{hours}h {mins:02d}m": "{hours} ч {mins:02d} мин",
@@ -847,7 +844,6 @@
   "{n} failed (see log)": "с ошибкой: {n} (см. журнал)",
   "{n} min": "{n} мин",
   "{n} planned": "Запланировано: {n}",
-  "{n} shows · {watching} watching · {completed} completed · {value} plan to watch": "Тайтлов: {n} · смотрю: {watching} · просмотрено: {completed} · запланировано: {value}",
   "{on} complete!": "{on} — выполнено!",
   "{pace}/day": "{pace}/день",
   "{title} (after {name}) has started airing.": "{title} (после {name}) начал выходить.",
@@ -860,7 +856,6 @@
   "▶  Watch on {site}": "▶  Смотреть на {site}",
   "▶  Watch ▾": "▶  Смотреть ▾",
   "★ {value} fans": "★ {value} фанатов",
-  "✓  {n} shows in your library · {watching} watching": "✓  Тайтлов в библиотеке: {n} · смотрю: {watching}",
   "✓ Complete": "✓ Выполнен",
   "✓ complete · amber ✓ saved in Overtime · ✕ failed · ! not finished yet · dashed: coming up": "✓ выполнен · янтарная ✓ спасён в овертайме · ✕ провален · ! ещё не закончен · пунктир: впереди",
   "✓ Connected as {user}": "✓ Подключено как {user}",
@@ -899,6 +894,11 @@
     "Загружено {n} записи…",
     "Загружено {n} записей…"
   ],
+  "Imported {n} show from AniList · {skipped} without a MyAnimeList entry couldn't be added": [
+    "Импортировано из AniList: {n} · без записи на MyAnimeList не добавлено: {skipped}",
+    "Импортировано из AniList: {n} · без записи на MyAnimeList не добавлено: {skipped}",
+    "Импортировано из AniList: {n} · без записи на MyAnimeList не добавлено: {skipped}"
+  ],
   "Last week has {n} unfinished day. You completed a day, so you have all of today to finish it and save it.": [
     "На прошлой неделе {n} незаконченный день. Вы выполнили хотя бы один день, поэтому у вас есть весь сегодняшний день, чтобы закончить его и спасти.",
     "На прошлой неделе {n} незаконченных дня. Вы выполнили хотя бы один день, поэтому у вас есть весь сегодняшний день, чтобы закончить их и спасти.",
@@ -929,6 +929,11 @@
     "Синхронизировано {n} изменения",
     "Синхронизировано {n} изменений"
   ],
+  "Updated details for {n} show": [
+    "Обновлены сведения о тайтлах: {n}",
+    "Обновлены сведения о тайтлах: {n}",
+    "Обновлены сведения о тайтлах: {n}"
+  ],
   "Updated from {name}: {n} show": [
     "Обновлено из {name}: {n} тайтл",
     "Обновлено из {name}: {n} тайтла",
@@ -943,6 +948,16 @@
     "{date}: {n} серия",
     "{date}: {n} серии",
     "{date}: {n} серий"
+  ],
+  "{done} / {n} episode": [
+    "Серий: {done} / {n}",
+    "Серий: {done} / {n}",
+    "Серий: {done} / {n}"
+  ],
+  "{done} of {n} day complete": [
+    "Выполнено дней: {done} из {n}",
+    "Выполнено дней: {done} из {n}",
+    "Выполнено дней: {done} из {n}"
   ],
   "{done} of {n} episode watched today": [
     "Сегодня просмотрено {done} из {n} серии",
@@ -1034,6 +1049,11 @@
     "{n} тайтла в библиотеке.",
     "{n} тайтлов в библиотеке."
   ],
+  "{n} show · {watching} watching · {completed} completed · {value} plan to watch": [
+    "Тайтлов: {n} · смотрю: {watching} · просмотрено: {completed} · запланировано: {value}",
+    "Тайтлов: {n} · смотрю: {watching} · просмотрено: {completed} · запланировано: {value}",
+    "Тайтлов: {n} · смотрю: {watching} · просмотрено: {completed} · запланировано: {value}"
+  ],
   "{n} unfinished day will count as failed when the new week starts.": [
     "{n} незакрытый день будет засчитан как проваленный с началом новой недели.",
     "{n} незакрытых дня будут засчитаны как проваленные с началом новой недели.",
@@ -1043,5 +1063,10 @@
     "серия из {n} дня",
     "серия из {n} дней",
     "серия из {n} дней"
+  ],
+  "✓  {n} show in your library · {watching} watching": [
+    "✓  Тайтлов в библиотеке: {n} · смотрю: {watching}",
+    "✓  Тайтлов в библиотеке: {n} · смотрю: {watching}",
+    "✓  Тайтлов в библиотеке: {n} · смотрю: {watching}"
   ]
 }

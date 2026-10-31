@@ -488,7 +488,9 @@ class ServicesMixin:
             self._finish_import(entries)
             if skipped:
                 self.statusBar().showMessage(
-                    _("Imported {n} shows from AniList · {skipped} without a MyAnimeList entry couldn't be added").format(n=len(entries), skipped=skipped), 10000)
+                    _n("Imported {n} show from AniList · {skipped} without a MyAnimeList entry couldn't be added",
+                       "Imported {n} shows from AniList · {skipped} without a MyAnimeList entry couldn't be added",
+                       len(entries), skipped=skipped), 10000)
 
         self._run(anilist.fetch_user_list, (s.anilist_username,), done)
 
@@ -593,5 +595,5 @@ class ServicesMixin:
                   cancellable=True, on_error=failed)
 
     def _enriched(self, count: int) -> None:
-        self.statusBar().showMessage(_("Updated details for {count} shows").format(count=count), 8000)
+        self.statusBar().showMessage(_n("Updated details for {n} show", "Updated details for {n} shows", count), 8000)
         self.replan()

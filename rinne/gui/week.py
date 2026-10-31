@@ -553,7 +553,7 @@ class WeekPage(QWidget):
                               "time. Finish these days by the end of {day} to save them; this week's plan is below.").format(
                                   day=weekday_name((until - timedelta(minutes=1)).weekday())), "muted", wrap=True))
         done = sum(i.done for i in ot.items)
-        head.insertWidget(2, badge(_("{done} / {total} episodes").format(done=done, total=len(ot.items)), "badge"))
+        head.insertWidget(2, badge(_n("{done} / {n} episode", "{done} / {n} episodes", len(ot.items), done=done), "badge"))
         open_days = set(scheduler.overtime_days(state))
         for day in sorted({i.day for i in ot.items}):
             on = start + timedelta(days=day)

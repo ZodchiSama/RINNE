@@ -1338,3 +1338,15 @@ def test_https_trusts_bundled_certificates(monkeypatch):
     assert certifi.where() in loaded and "opener" in installed
     handler = next(h for h in installed["opener"].handlers if isinstance(h, urllib.request.HTTPSHandler))
     assert handler._context.verify_mode == ssl.CERT_REQUIRED  # still verifies, with more roots
+
+
+def test_halloween_ends_in_november_even_when_picked_by_hand():
+    from rinne.gui import theme
+    s = Settings(theme="halloween")  # chosen in Settings, so no theme was recorded to go back to
+    s.seasonal_theme_shown = "2026-halloween"
+    assert not theme.seasonal_switch(s, date(2026, 10, 31))
+    assert theme.seasonal_switch(s, date(2026, 11, 1)) and s.theme == "midnight"
+    s = Settings(theme="yotsuba")
+    theme.seasonal_switch(s, date(2026, 10, 5))
+    assert theme.seasonal_switch(s, date(2026, 11, 1)) and s.theme == "yotsuba"
+    assert not theme.seasonal_switch(s, date(2026, 11, 2))  # nothing more to do

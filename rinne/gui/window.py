@@ -612,6 +612,11 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
 
     def _check_rollover(self, refresh: bool = True) -> None:
         """A new day can change the plan; a new week (Sunday 00:00) settles the old one."""
+        if theme.seasonal_switch(self.state.settings) and refresh:
+            # A seasonal theme starts or ends at midnight, even with Rinne left running.
+            name = theme.PALETTES[self.state.settings.theme]["label"]
+            self._restyle()
+            self.toast.show_message(_("Theme changed to {name} for the new season").format(name=name), ms=6000)
         self._schedule_overtime_end()
         if self.state.overtime and scheduler.settle_overtime(self.state):
             # Time's up: what wasn't saved fails, and its episodes go back into this week's plan.

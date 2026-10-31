@@ -84,11 +84,13 @@ def available_themes(current_theme: str = "", today=None) -> dict[str, dict]:
             if not p.get("seasonal") or p["seasonal"] == month or k == current_theme}
 
 
-def seasonal_switch(settings, today=None) -> None:
+def seasonal_switch(settings, today=None) -> bool:
     """In a seasonal theme's month, switch to it once a year (you can switch away again); when the
-    month is over, put back the theme you had before."""
+    month is over, put back the theme you had before (Midnight if it was picked by hand).
+    Returns True if the theme changed."""
     from datetime import date
     today = today or date.today()
+    before = settings.theme
     for key, pal in PALETTES.items():
         month = pal.get("seasonal")
         if not month:
@@ -99,9 +101,11 @@ def seasonal_switch(settings, today=None) -> None:
             if settings.theme != key:
                 settings.theme_before_season = settings.theme
                 settings.theme = key
-        elif today.month != month and settings.theme == key and settings.theme_before_season:
-            settings.theme = settings.theme_before_season
+        elif today.month != month and settings.theme == key:
+            back = settings.theme_before_season
+            settings.theme = back if back in PALETTES and not PALETTES[back].get("seasonal") else "midnight"
             settings.theme_before_season = ""
+    return settings.theme != before
 
 
 # Active palette values (overwritten by _load()).
