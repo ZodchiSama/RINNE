@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QWidget,
 )
 
-from ..i18n import _, N_
+from ..i18n import _, _n, N_
 from ..models import LIST_STATUSES, PLAN_TO_WATCH, Anime, status_label
 from . import theme
 from .common import elide_lines, hbox, label, page_margin, progress_text, set_margins, vbox
@@ -292,7 +292,7 @@ class LibraryPage(QWidget):
         counts = {s: 0 for s in LIST_STATUSES}
         for a in state.library.values():
             counts[a.status] = counts.get(a.status, 0) + 1
-        self.count.setText(_("{n} shows · {watching} watching · {completed} completed · {value} plan to watch").format(n=len(state.library), watching=counts['watching'], completed=counts['completed'], value=counts[PLAN_TO_WATCH]))
+        self.count.setText(_n("{n} show · {watching} watching · {completed} completed · {value} plan to watch", "{n} shows · {watching} watching · {completed} completed · {value} plan to watch", len(state.library), watching=counts['watching'], completed=counts['completed'], value=counts[PLAN_TO_WATCH]))
         self._update_grid()
 
     def _selected(self) -> Anime | None:

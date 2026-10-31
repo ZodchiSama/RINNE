@@ -191,7 +191,7 @@ class WelcomePage(QWidget):
             ok, lay = card(margins=16, spacing=4)
             ok.setProperty("accent", True)
             watching = sum(a.status == "watching" for a in self.win.state.library.values())
-            lay.addWidget(label(_("✓  {n} shows in your library · {watching} watching").format(n=n, watching=watching), "cardTitle"))
+            lay.addWidget(label(_n("✓  {n} show in your library · {watching} watching", "✓  {n} shows in your library · {watching} watching", n, watching=watching), "cardTitle"))
             lay.addWidget(label(self.import_note or _("Covers and details load in the background."), "small", wrap=True))
             self.body.addWidget(ok)
 

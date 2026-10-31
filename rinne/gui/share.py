@@ -290,7 +290,7 @@ def render_week_card(state, today=None) -> QPixmap:
     # The numbers, in a row.
     cols = [(_n("{n} episode", "{n} episodes", w["episodes"]), TEXT),
             (fmt_minutes(w["minutes"]), SOFT),
-            (_("{done} of {planned} days complete").format(done=w["complete"], planned=w["planned"]), MUTED)]
+            (_n("{done} of {n} day complete", "{done} of {n} days complete", w["planned"], done=w["complete"]), MUTED)]
     col_w = width / 3
     for n, (text, color) in enumerate(cols):
         f = font(34, QFont.Bold if n < 2 else QFont.Normal)
