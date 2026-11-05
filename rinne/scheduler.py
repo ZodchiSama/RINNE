@@ -7,6 +7,7 @@ chosen (see recommender.py) and moved to Watching, and the rest of the week is r
 from __future__ import annotations
 
 import copy
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -43,6 +44,41 @@ def is_behind(show: Anime, on: date) -> bool:
         return False
     available = show.episodes_available(on)
     return available is not None and available - show.episodes_watched >= 2
+
+
+HABIT_DAYS = 28  # how far back your watching habits are read
+FRESH_DAYS = 14  # a show started this recently gets a fair share before habits count
+
+
+def habits(state: State, today: date | None = None) -> dict[int, float]:
+    """How much you've been watching each show lately: 1.0 for your most-watched, less for the
+    rest, nothing for shows you haven't watched in the last four weeks. Recent episodes count
+    more (an episode's weight halves every two weeks)."""
+    today = today or date.today()
+    score: dict[int, float] = defaultdict(float)
+    for h in state.history:
+        try:
+            age = (today - date.fromisoformat(h["d"])).days
+        except (KeyError, ValueError):
+            continue
+        if 0 <= age < HABIT_DAYS:
+            score[h["m"]] += 0.5 ** (age / 14)
+    top = max(score.values(), default=0.0)
+    return {m: v / top for m, v in score.items()} if top else {}
+
+
+def show_weight(show: Anime, habit: dict[int, float], today: date) -> float:
+    """A show's share of your days, from 0.35 (not watched in weeks) to 3.0 (your favourite).
+    With no recent history at all every show weighs 1, like plain turns."""
+    if not habit:
+        return 1.0
+    share = habit.get(show.mal_id, 0.0)
+    weight = 0.35 + 2.65 * share
+    try:
+        fresh = show.started_on and (today - date.fromisoformat(show.started_on)).days < FRESH_DAYS
+    except ValueError:
+        fresh = False
+    return max(weight, 1.0) if fresh else weight
 
 
 def current_rotation(library: dict[int, Anime], include_paused: bool = False) -> list[Anime]:
@@ -96,6 +132,26 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
         ot_keys = {(i.mal_id, i.episode) for i in state.overtime.items}
         kept = [i for i in kept if (i.mal_id, i.episode) not in ot_keys]
 
+    # Unticked episodes already on the plan continue from where you are (or from the episodes
+    # last week's overtime still holds): after overtime ended, its episodes were skipped over
+    # (2.5 Dimensional at 14 with 18 and 19 planned) because later days had been numbered past them.
+    held: dict[int, int] = {}
+    for it in (state.overtime.items if state.overtime else []):
+        if not it.done:
+            held[it.mal_id] = max(held.get(it.mal_id, 0), it.episode)
+    by_show: dict[int, list[ScheduleItem]] = defaultdict(list)
+    for it in kept:
+        if not it.done:
+            by_show[it.mal_id].append(it)
+    for mal_id, its in by_show.items():
+        a = state.library.get(mal_id)
+        if a is None:
+            continue
+        nxt = max(a.episodes_watched, held.get(mal_id, 0))
+        for it in sorted(its, key=lambda i: (i.day, i.episode)):
+            nxt += 1
+            it.episode = nxt
+
     sim = {k: copy.copy(a) for k, a in state.library.items()}
     # Episodes still waiting on an unfinished earlier day, or in last week's overtime, are spoken
     # for: the new week comes after them. When overtime ends, unwatched ones are planned again.
@@ -112,11 +168,32 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
         return 1 if by_episodes else a.minutes_per_episode
 
     catch_up = settings.catch_up_airing
+    today = week_start + timedelta(days=from_day)
+    habit = habits(state, today) if settings.follow_habits else {}
+    weight = {a.mal_id: show_weight(a, habit, today) for a in rotation}
+
+    def behind(show: Anime, on: date) -> bool:
+        """Catch-up applies to airing shows you're actually watching: one you haven't touched in
+        three weeks (or never started) doesn't get to fill your days (Sasaki and Peeps, Tue–Thu)."""
+        if not (catch_up and is_behind(show, on)):
+            return False
+        if not settings.follow_habits:
+            return True
+        return any(h["m"] == show.mal_id and h.get("d", "") >= (today - timedelta(days=21)).isoformat()
+                   for h in state.history)
+
+    # Weighted turns: each show has a "pass"; the lowest goes next, and each episode moves it on
+    # by 1/weight, so a show you watch three times as much comes up about three times as often.
+    passes = {a.mal_id: 0.5 / weight[a.mal_id] for a in rotation}
+
+    def served(show: Anime) -> None:
+        passes[show.mal_id] = passes.get(show.mal_id, 0.0) + 1 / weight.get(show.mal_id, 1.0)
 
     def add(show: Anime, day: int, on: date) -> None:
         show.episodes_watched += 1
         item = ScheduleItem(day, show.mal_id, show.episodes_watched)
         items.append(item)
+        served(show)
         if show.is_finished:
             show.status = COMPLETED
             nxt = preview_next(state, state.library[show.mal_id], on)
@@ -136,7 +213,10 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
         available = show.episodes_available(on)
         return available is None or show.episodes_watched < available
 
-    rr = 0  # round-robin offset carried across days for fairness
+    for it in kept:  # what's already planned from today on counts towards each show's share
+        if it.day >= from_day and it.mal_id in passes:
+            served(sim[it.mal_id])
+    order = {a.mal_id: n for n, a in enumerate(rotation)}
     for day in range(from_day, PLAN_DAYS):
         on = week_start + timedelta(days=day)
         on_iso = on.isoformat()
@@ -168,23 +248,26 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
             if relaxed:
                 return 10**6
             base = settings.max_eps_per_show_per_day
-            return base + 1 if catch_up and is_behind(show, on) else base
+            return base + 1 if behind(show, on) else base
 
         def turn_order() -> list[Anime]:
-            """Pinned shows (and airing shows you're behind on) first, then the rest fairly."""
-            first = [s for s in rotation if s.pinned or (catch_up and is_behind(s, on))]
-            rest = [s for s in rotation if s not in first]
-            if rest:
-                k = rr % len(rest)
-                rest = rest[k:] + rest[:k]
+            """Pinned shows (and airing shows you're behind on) first, then the rest by their
+            weighted turns."""
+            first = [s for s in rotation if s.pinned or behind(s, on)]
+            # A show that was on yesterday waits behind the others, so even a favourite gets a
+            # day off now and then (a week of the same show every day feels like work).
+            yesterday = {i.mal_id for i in kept + items if i.day == day - 1}
+            rest = sorted((s for s in rotation if s not in first),
+                          key=lambda s: (s.mal_id in yesterday, passes.get(s.mal_id, 0.0),
+                                         order.get(s.mal_id, 0)))
             return [s for s in first + rest if s.mal_id not in away]
 
         # Priority first: pinned shows get their daily episode, and airing shows you're behind
         # on fill their (raised) cap, before the rest share the day.
         for show in list(rotation):
-            if show.mal_id in away or not (show.pinned or (catch_up and is_behind(show, on))):
+            if show.mal_id in away or not (show.pinned or behind(show, on)):
                 continue
-            want = cap(show, False) if (catch_up and is_behind(show, on)) else 1
+            want = cap(show, False) if behind(show, on) else 1
             while (budget > 0 and show in rotation and per_show.get(show.mal_id, 0) < want
                    and can_watch(show, on) and not (cost(show) > budget and scheduled_today)):
                 add(show, day, on)
@@ -210,9 +293,7 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
                     budget -= c
                     per_show[show.mal_id] = per_show.get(show.mal_id, 0) + 1
                     scheduled_today = progressed = True
-                    if budget <= 0:
-                        break
-                rr += 1
+                    break  # turns are re-ordered after every episode
 
     return WeekPlan(iso, order_items(kept + items, state.library, week_start, state.day_order), calendar=True)
 

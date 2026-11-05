@@ -93,6 +93,13 @@ def _schedule_lines(state: State, anime: Anime, today: date) -> list[str]:
         else:
             out.append(_("Nothing planned this week — no new episodes available or no room in "
                        "your days"))
+    if anime.status == WATCHING and not anime.paused and state.settings.follow_habits:
+        habit = scheduler.habits(state, today)
+        weight = scheduler.show_weight(anime, habit, today)
+        if habit and weight >= 2:
+            out.append(_("You've been watching it a lot lately, so it comes up more often"))
+        elif habit and weight < 0.6:
+            out.append(_("You haven't watched it in a while, so it comes up less often"))
     if anime.episodes_total:
         left = anime.episodes_total - anime.episodes_watched
         if left > 0:

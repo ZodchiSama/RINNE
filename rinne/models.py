@@ -188,6 +188,8 @@ class Settings:
     daily_minutes: list[int] = field(default_factory=lambda: [60, 60, 60, 60, 60, 120, 120])
     max_eps_per_show_per_day: int = 2  # soft: exceeded only to fill the day's amount
     catch_up_airing: bool = True  # airing shows you're behind on get priority
+    follow_habits: bool = True  # shows you actually watch come up more often
+    plan_version: int = 0  # bumped when planning changes enough to re-plan the current week once
     calendar_file: bool = False  # keep <data>/rinne-plan.ics up to date
     notify_premieres: bool = True  # a sequel of a show you watched starts airing
     auto_add_sequels: bool = False  # …and add it to Plan to Watch automatically
