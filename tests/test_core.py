@@ -1,5 +1,6 @@
 import gzip
 import sys
+from collections import Counter
 from datetime import date, timedelta
 
 import pytest
@@ -668,8 +669,11 @@ def test_catch_up_prioritises_airing_show_you_are_behind_on():
                   airing_status=CURRENTLY_AIRING, aired_from="2026-08-01")  # ~8 episodes out
     st = make_state(show(2, status=WATCHING, episodes_total=50), show(3, status=WATCHING, episodes_total=50),
                     behind, daily_episodes=[3] * 7, max_eps_per_show_per_day=2)
+    # Never watched: no catch-up, it just takes turns (it used to fill whole days).
+    assert [i.mal_id for i in scheduler.build_week(st, WEEK_START).for_day(0)].count(1) <= 1
+    st.history = [{"d": (WEEK_START - timedelta(days=3)).isoformat(), "m": 1, "e": 0, "min": 24}]
     monday = [i.mal_id for i in scheduler.build_week(st, WEEK_START).for_day(0)]
-    assert monday.count(1) == 3  # first in line, cap + 1
+    assert monday.count(1) == 3  # watched lately: first in line, cap + 1
     st.settings.catch_up_airing = False
     assert [i.mal_id for i in scheduler.build_week(st, WEEK_START).for_day(0)].count(1) <= 2
 
@@ -1207,7 +1211,8 @@ def test_overtime_gives_twelve_hours_to_save_unfinished_days():
     # Noon: Tuesday fails, overtime ends, and its episode goes back into the plan.
     scheduler.replan(st, sunday, now=datetime.combine(sunday, datetime.min.time()) + timedelta(hours=24))
     assert st.overtime is None and st.day_log[tue.isoformat()] == "failed"
-    assert tuesday in {(i.mal_id, i.episode) for i in st.week.items}  # unwatched: planned again
+    nxt = (tuesday[0], st.library[tuesday[0]].episodes_watched + 1)
+    assert nxt in {(i.mal_id, i.episode) for i in st.week.items}  # carries on from where you are
 
 
 def test_no_overtime_without_a_completed_day_or_once_sunday_is_over():
@@ -1359,3 +1364,33 @@ def test_halloween_is_only_offered_in_october():
     for day in (date(2026, 9, 30), date(2026, 11, 1), date(2027, 1, 15)):
         offered = theme.available_themes("halloween", today=day)  # hidden even if still selected
         assert "halloween" not in offered and "midnight" in offered
+
+
+def test_shows_you_actually_watch_come_up_more_and_untouched_ones_less():
+    """Planned in plain turns, a week mixed every show equally; the ones you watch should come up
+    more, and ones you haven't touched in weeks less."""
+    st = make_state(*[show(i, status=WATCHING, episodes_total=99, title=f"S{i}") for i in range(1, 6)],
+                    daily_episodes=[2] * 7, max_eps_per_show_per_day=1)
+    today = WEEK_START
+    st.history = ([{"d": (today - timedelta(days=d)).isoformat(), "m": 1, "e": d, "min": 24} for d in range(1, 12)]
+                  + [{"d": (today - timedelta(days=4)).isoformat(), "m": 2, "e": 1, "min": 24}])
+    count = Counter(i.mal_id for i in scheduler.build_week(st, today).items)
+    assert count[1] >= 4 and count[1] > count[2] > count[5]  # favourite most, untouched least
+    assert count[5] >= 1  # but still in the mix
+    days_1 = sorted(i.day for i in scheduler.build_week(st, today).items if i.mal_id == 1)
+    assert len(set(days_1)) == len(days_1)  # the cap still holds: at most one a day
+    assert not any(b - a == 1 for a, b in zip(days_1, days_1[1:]))  # and never two days running
+    st.settings.follow_habits = False  # off: plain turns again
+    plain = Counter(i.mal_id for i in scheduler.build_week(st, today).items)
+    assert max(plain.values()) - min(plain.values()) <= 1
+
+
+def test_episodes_skipped_after_overtime_are_planned_again():
+    """2.5 Dimensional was at 14 with episodes 18 and 19 on Sunday and Monday: overtime had held
+    15–17, and after it ended they were never planned."""
+    from rinne.models import ScheduleItem, WeekPlan
+    st = make_state(show(1, status=WATCHING, episodes_total=24, episodes_watched=14), daily_episodes=[1] * 7)
+    st.week = WeekPlan(WEEK_START.isoformat(), [ScheduleItem(0, 1, 18), ScheduleItem(1, 1, 19)], calendar=True)
+    scheduler.replan(st, WEEK_START + timedelta(days=3))
+    eps = [(i.day, i.episode) for i in sorted(st.week.items, key=lambda i: i.day)]
+    assert [e for _d, e in eps][:4] == [15, 16, 17, 18] and eps[0] == (0, 15)

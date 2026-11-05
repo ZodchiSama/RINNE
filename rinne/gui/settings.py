@@ -426,6 +426,10 @@ class SettingsPage(DataSections, AboutSection, QWidget):
                      "follow_extras", kind="replan")
         self._switch("Allow currently-airing shows as Plan to Watch picks",
                      "Airing shows are paced as episodes release.", "allow_airing", kind="replan")
+        self._switch("Plan around what I actually watch",
+                     "Shows you've been watching lately come up more often, and ones you haven't touched "
+                     "in weeks less, so your days aren't filled with shows you skip. Off: every show takes "
+                     "equal turns.", "follow_habits", kind="replan")
         self._switch("Catch up on airing shows",
                      "When you're two or more episodes behind on an airing show, it goes first each day "
                      "and gets an extra episode until you're caught up.", "catch_up_airing", kind="replan")

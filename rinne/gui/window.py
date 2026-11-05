@@ -150,6 +150,10 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._timer = QTimer(self, interval=15 * 60 * 1000, timeout=self._check_rollover)
         self._timer.start()
         scheduler.extend_overtime(self.state)  # before anything decides it's over
+        if s.plan_version < 2 and self.state.library and self.state.week:
+            # 1.1.8 plans around what you watch: re-plan the current week once, today included.
+            scheduler.replan(self.state, rebuild_today=True)
+        s.plan_version = 2
         self._check_rollover(refresh=False)
         if self.state.overtime:
             # Overtime runs across a restart: replan so copies of overtime's episodes in this week

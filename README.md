@@ -163,11 +163,14 @@ time, press **Sync now**, or bring your list in again.
 - **Only shows on your Watching list are scheduled.** Plan to Watch shows join when one replaces
   a finished show, or when you press *Start watching*.
 - Plan by **episodes** or **minutes per day**, set separately for each weekday (0 = day off).
-- Episodes are shared out fairly across your shows, with a "max episodes of one show per day" cap.
-  Pinned shows go first, and a show's own pace overrides the cap.
+- Episodes are shared out across your shows, with a "max episodes of one show per day" cap.
+  Shows you've watched in the last four weeks come up more often, ones you haven't touched in
+  weeks less, and a show that was on yesterday usually takes a day off (Settings → Schedule →
+  *Plan around what I actually watch*; off means equal turns). Pinned shows go first, and a
+  show's own pace overrides the cap.
 - **Airing shows** only get episodes that have aired, using AniList's exact release times. If
-  you're behind on an airing show, it gets an extra episode a day until you catch up
-  (Settings → Schedule).
+  you're behind on an airing show you've been watching, it gets an extra episode a day until you
+  catch up (Settings → Schedule).
 - Within a day, shows with the fewest episodes left come first, unless you reordered them.
 
 ## What replaces a finished show
