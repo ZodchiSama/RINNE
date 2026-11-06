@@ -123,6 +123,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.stack.currentChanged.connect(self._page_shown)
         self._back_to = 0
         self._art_requested: set[int] = set()
+        self.discoveries = None  # recommended new shows (organizer.discover), fetched when Up Next opens
         self.welcome = WelcomePage(self)
         self.shell.addWidget(self.welcome)
         self._build_sidebar()
@@ -802,7 +803,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def start_show(self, anime: Anime) -> None:
         from ..recommender import rank
         rotation = scheduler.current_rotation(self.state.library)
-        sug = next((s for s in rank(self.state.library, None, rotation) if s.anime is anime), None)
+        sug = next((s for s in rank(self.state.library, None, rotation, taste=scheduler._taste(self.state))
+                    if s.anime is anime), None)
         anime.origin = {"date": date.today().isoformat(), "kind": "manual",
                         "reasons": [t for p, t in sug.reasons if p > 0][:4] if sug else []}
         anime.status = WATCHING
@@ -822,6 +824,38 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._nav_to(0)
         self.toast.show_message(_("Watching list rebuilt: {start} started, {hold} put On Hold").format(
             start=len(lu.start), hold=len(lu.hold)), ms=5000)
+
+    def remove_show(self, anime: Anime, reasons: list[str] | None = None) -> bool:
+        """Take a show off your list entirely, here and on your connected accounts (after asking)."""
+        mal_tokens, al_token, shiki = self._sync_targets()
+        accounts = [name for name, on in (("MyAnimeList", mal_tokens), ("AniList", al_token),
+                                          ("Shikimori", shiki)) if on]
+        if not self._confirm_remove(anime, reasons, accounts):
+            return False
+        entry = {"mal_id": anime.mal_id, "anilist_id": anime.anilist_id, "title": anime.name}
+        for svc, on in (("mal", mal_tokens), ("anilist", al_token), ("shikimori", shiki)):
+            if on and anime.mal_id in self.state.synced.get(svc, {}):  # only where it is on the list
+                self.state.removals.setdefault(svc, []).append(entry)
+        self.state.library.pop(anime.mal_id, None)
+        for plan in (self.state.week, self.state.overtime):
+            if plan:
+                plan.items = [i for i in plan.items if i.mal_id != anime.mal_id or i.done]
+        self.replan(rebuild_today=True)
+        self.toast.show_message(_("Removed {name} from your list").format(name=anime.name), ms=5000)
+        self.schedule_sync()
+        return True
+
+    def _confirm_remove(self, anime: Anime, reasons: list[str] | None, accounts: list[str]) -> bool:
+        text = _("Remove {name} from your list?").format(name=anime.name)
+        if reasons:
+            text += "\n\n" + "\n".join(f"•  {r}" for r in reasons)
+        text += "\n\n" + (_("It's also removed from {accounts}.").format(accounts=", ".join(accounts)) if accounts
+                           else _("Your history with it (episodes watched, stats) is kept."))
+        box = QMessageBox(QMessageBox.Question, _("Remove from list"), text, parent=self)
+        remove = box.addButton(_("Remove"), QMessageBox.DestructiveRole)
+        box.addButton(_("Keep it"), QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton() is remove
 
     def toggle_excluded(self, anime: Anime) -> None:
         anime.excluded = not anime.excluded

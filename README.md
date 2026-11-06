@@ -127,6 +127,16 @@ time, press **Sync now**, or bring your list in again.
   - **Pin:** an episode every day, before your other shows.
   - **Pace:** a fixed number of episodes a day.
 - **Up Next:** newly announced seasons, and what takes over each show when it ends.
+- **Up Next → Recommended for you:** shows that aren't on your list yet, recommended by fans of
+  the shows you've enjoyed (from AniList) and matched to what you watch. **Add to Plan to Watch**
+  or **Not interested**.
+- **Up Next → Your Plan to Watch, in order:** your list in priority levels (Watch next, High,
+  Medium, Low, *Probably not for you*), learned from what you actually watch, score, finish, skip
+  and drop. Shows like the ones you skip sink to the bottom, each with the reason, and can be
+  **removed from your list** there (also from your connected accounts). Library has a **For you**
+  sort in the same order.
+- **Pausing a show** also frees its spot on earlier days you haven't finished: other shows fill
+  them, so those days can still be completed.
 - **Library:** your whole list as posters. Filter, search, sort, and right-click for quick
   changes. **Ctrl C** copies the selected show's title.
 - **Sharing:** a profile's **Share** button (or right-click a show in the Library or on Your Week)

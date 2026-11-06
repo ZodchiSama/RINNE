@@ -95,12 +95,20 @@ def excluded_airing(library: dict[int, Anime], allow_airing: bool) -> set[int]:
     return {a.mal_id for a in library.values() if a.airing_status == CURRENTLY_AIRING}
 
 
+def _taste(state: State, today: date | None = None):
+    """Your taste, if planning follows your habits (organizer.py); None when that's switched off."""
+    if not state.settings.follow_habits:
+        return None
+    from .organizer import taste
+    return taste(state, today)
+
+
 def preview_next(state: State, show: Anime, today: date | None = None) -> Suggestion | None:
     """What would replace `show` if it finished now (offline — nothing is fetched)."""
     rotation = current_rotation(state.library)
     return pick_replacement(state.library, show, rotation, today,
                             excluded_airing(state.library, state.settings.allow_airing),
-                            include_extras=state.settings.follow_extras)
+                            include_extras=state.settings.follow_extras, taste=_taste(state, today))
 
 
 PLAN_DAYS = 7
@@ -126,6 +134,21 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
                 return (a is not None and a.status == WATCHING and not a.paused
                         and i.episode > a.episodes_watched)
             kept += [i for i in state.week.items if i.day == keep_day and not i.done and still_wanted(i)]
+    # An earlier day you haven't finished, holding episodes of a show you've since paused (or put
+    # On Hold, or dropped): those episodes go, and the day is filled again with other shows, so it
+    # can still be completed.
+    refill: list[int] = []
+    if state.week and state.week.week_start == iso:
+        def gone(i: ScheduleItem) -> bool:
+            a = state.library.get(i.mal_id)
+            return not i.done and (a is None or a.status != WATCHING or a.paused)
+        for d in range(from_day):
+            day_iso = (week_start + timedelta(days=d)).isoformat()
+            if state.day_log.get(day_iso) in ("done", "failed", "saved"):
+                continue
+            if any(gone(i) for i in kept if i.day == d):
+                kept = [i for i in kept if not (i.day == d and gone(i))]
+                refill.append(d)
     if state.overtime:
         # Last week's overtime episodes belong to overtime only: a copy in this week (planned by
         # Experimental Build v1.1.5.3–5) is dropped, so ticking one never ticks "next Monday" too.
@@ -139,18 +162,10 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
     for it in (state.overtime.items if state.overtime else []):
         if not it.done:
             held[it.mal_id] = max(held.get(it.mal_id, 0), it.episode)
-    by_show: dict[int, list[ScheduleItem]] = defaultdict(list)
-    for it in kept:
-        if not it.done:
-            by_show[it.mal_id].append(it)
-    for mal_id, its in by_show.items():
-        a = state.library.get(mal_id)
-        if a is None:
-            continue
-        nxt = max(a.episodes_watched, held.get(mal_id, 0))
-        for it in sorted(its, key=lambda i: (i.day, i.episode)):
-            nxt += 1
-            it.episode = nxt
+    # Days already settled (complete, saved or failed) are never renumbered.
+    settled = {d for d in range(PLAN_DAYS) if state.day_log.get(
+        (week_start + timedelta(days=d)).isoformat()) in ("done", "failed", "saved")}
+    _renumber([i for i in kept if not i.done and i.day not in settled], state, held)
 
     sim = {k: copy.copy(a) for k, a in state.library.items()}
     # Episodes still waiting on an unfinished earlier day, or in last week's overtime, are spoken
@@ -217,7 +232,7 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
         if it.day >= from_day and it.mal_id in passes:
             served(sim[it.mal_id])
     order = {a.mal_id: n for n, a in enumerate(rotation)}
-    for day in range(from_day, PLAN_DAYS):
+    for day in refill + list(range(from_day, PLAN_DAYS)):
         on = week_start + timedelta(days=day)
         on_iso = on.isoformat()
         budget = settings.day_amount(on.weekday())
@@ -295,7 +310,26 @@ def build_week(state: State, week_start: date, from_day: int = 0, keep_day: int 
                     scheduled_today = progressed = True
                     break  # turns are re-ordered after every episode
 
+    if refill:
+        # Episodes added to an earlier day come before the ones already planned after it.
+        _renumber([i for i in kept + items if not i.done and i.day not in settled], state, held)
     return WeekPlan(iso, order_items(kept + items, state.library, week_start, state.day_order), calendar=True)
+
+
+def _renumber(unticked: list[ScheduleItem], state: State, held: dict[int, int]) -> None:
+    """Number each show's unwatched planned episodes in day order, from where you are (or from
+    the episodes last week's overtime still holds)."""
+    by_show: dict[int, list[ScheduleItem]] = defaultdict(list)
+    for it in unticked:
+        by_show[it.mal_id].append(it)
+    for mal_id, its in by_show.items():
+        a = state.library.get(mal_id)
+        if a is None:
+            continue
+        nxt = max(a.episodes_watched, held.get(mal_id, 0))
+        for it in sorted(its, key=lambda i: (i.day, i.episode)):
+            nxt += 1
+            it.episode = nxt
 
 
 def episodes_left(anime: Anime | None) -> int:
@@ -410,7 +444,7 @@ def find_replacement(
     rotation = [a for a in current_rotation(state.library) if a.mal_id != finished.mal_id]
     excluded = excluded_airing(state.library, state.settings.allow_airing)
     sug = pick_replacement(state.library, finished, rotation, today, excluded, get,
-                           include_extras=state.settings.follow_extras)
+                           include_extras=state.settings.follow_extras, taste=_taste(state, today))
     return sug, fetched
 
 

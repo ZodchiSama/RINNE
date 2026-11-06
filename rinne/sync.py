@@ -202,6 +202,15 @@ def mal_push(tokens: dict, anime: Anime) -> None:
              token=tokens["access_token"])
 
 
+def mal_delete(tokens: dict, mal_id: int) -> None:
+    """Take the show off the account's list (already gone counts as done)."""
+    try:
+        _request(f"{MAL_API}/anime/{mal_id}/my_list_status", method="DELETE", token=tokens["access_token"])
+    except SyncError as e:
+        if "HTTP 404" not in str(e):
+            raise
+
+
 # --------------------------------------------------------------------------- AniList
 
 
@@ -241,6 +250,24 @@ def anilist_push(token: str, anime: Anime) -> None:
         variables["score"] = float(anime.user_score)
     try:
         anilist.query(SAVE_ENTRY, variables, token=token)
+    except anilist.AniListError as e:
+        if "Invalid token" in str(e) or "Unauthorized" in str(e):
+            raise AuthExpired(str(e)) from e
+        raise SyncError(str(e)) from e
+
+
+LIST_ENTRY = "query ($id: Int) { Media(id: $id, type: ANIME) { mediaListEntry { id } } }"
+DELETE_ENTRY = "mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }"
+
+
+def anilist_delete(token: str, anilist_id: int) -> None:
+    """Take the show off the account's list (not on AniList, or not on the list: nothing to do)."""
+    if not anilist_id:
+        return
+    try:
+        entry = (anilist.query(LIST_ENTRY, {"id": anilist_id}, token=token).get("Media") or {}).get("mediaListEntry")
+        if entry:
+            anilist.query(DELETE_ENTRY, {"id": entry["id"]}, token=token)
     except anilist.AniListError as e:
         if "Invalid token" in str(e) or "Unauthorized" in str(e):
             raise AuthExpired(str(e)) from e
@@ -340,17 +367,27 @@ def shikimori_push(tokens: dict, user_id: int, anime: Anime) -> None:
         _shiki("/api/v2/user_rates", {"user_rate": entry}, method="POST", token=token)
 
 
+def shikimori_delete(tokens: dict, user_id: int, mal_id: int) -> None:
+    token = tokens["access_token"]
+    found = _shiki("/api/v2/user_rates?" + urllib.parse.urlencode(
+        {"user_id": user_id, "target_id": mal_id, "target_type": "Anime"}), token=token) or []
+    for rate in found:
+        _shiki(f"/api/v2/user_rates/{rate['id']}", method="DELETE", token=token)
+
+
 # --------------------------------------------------------------------------- the sync run
 
 
 def push_all(changes: list[Anime], mal_client_id: str, mal_tokens: dict | None,
-             anilist_token: str | None, shikimori: dict | None = None) -> dict:
+             anilist_token: str | None, shikimori: dict | None = None,
+             removals: dict[str, list[dict]] | None = None) -> dict:
     """Send changes to each connected service. Safe in a worker thread.
     `shikimori`: {"client_id", "client_secret", "tokens", "user_id"} when connected.
     Returns {"mal": [ok mal_ids], "anilist": [...], "shikimori": [...], "mal_tokens": refreshed|None,
              "shikimori_tokens": refreshed|None, "errors": [str], "expired": [service names]}."""
     out = {"mal": [], "anilist": [], "shikimori": [], "mal_tokens": None, "shikimori_tokens": None,
-           "errors": [], "expired": []}
+           "errors": [], "expired": [], "removed": {"mal": [], "anilist": [], "shikimori": []}}
+    removals = removals or {}
     if mal_tokens:
         try:
             tokens = mal_valid_token(mal_client_id, mal_tokens)
@@ -364,6 +401,14 @@ def push_all(changes: list[Anime], mal_client_id: str, mal_tokens: dict | None,
                     raise
                 except SyncError as e:
                     out["errors"].append(f"MAL · {a.name}: {e}")
+            for r in removals.get("mal", []):
+                try:
+                    mal_delete(tokens, r["mal_id"])
+                    out["removed"]["mal"].append(r["mal_id"])
+                except AuthExpired:
+                    raise
+                except SyncError as e:
+                    out["errors"].append(f"MAL · removing {r['title']}: {e}")
         except AuthExpired:
             out["expired"].append("mal")
     if anilist_token:
@@ -378,6 +423,14 @@ def push_all(changes: list[Anime], mal_client_id: str, mal_tokens: dict | None,
                     raise
                 except SyncError as e:
                     out["errors"].append(f"AniList · {a.name}: {e}")
+            for r in removals.get("anilist", []):
+                try:
+                    anilist_delete(anilist_token, r.get("anilist_id", 0))
+                    out["removed"]["anilist"].append(r["mal_id"])
+                except AuthExpired:
+                    raise
+                except SyncError as e:
+                    out["errors"].append(f"AniList · removing {r['title']}: {e}")
         except AuthExpired:
             out["expired"].append("anilist")
     if shikimori and shikimori.get("tokens"):
@@ -393,6 +446,14 @@ def push_all(changes: list[Anime], mal_client_id: str, mal_tokens: dict | None,
                     raise
                 except SyncError as e:
                     out["errors"].append(f"Shikimori · {a.name}: {e}")
+            for r in removals.get("shikimori", []):
+                try:
+                    shikimori_delete(tokens, shikimori["user_id"], r["mal_id"])
+                    out["removed"]["shikimori"].append(r["mal_id"])
+                except AuthExpired:
+                    raise
+                except SyncError as e:
+                    out["errors"].append(f"Shikimori · removing {r['title']}: {e}")
         except AuthExpired:
             out["expired"].append("shikimori")
     return out

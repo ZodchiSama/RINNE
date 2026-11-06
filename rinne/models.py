@@ -189,6 +189,7 @@ class Settings:
     max_eps_per_show_per_day: int = 2  # soft: exceeded only to fill the day's amount
     catch_up_airing: bool = True  # airing shows you're behind on get priority
     follow_habits: bool = True  # shows you actually watch come up more often
+    dismissed_recs: list = field(default_factory=list)  # recommendations you said no to (MAL ids)
     plan_version: int = 0  # bumped when planning changes enough to re-plan the current week once
     calendar_file: bool = False  # keep <data>/rinne-plan.ics up to date
     notify_premieres: bool = True  # a sequel of a show you watched starts airing

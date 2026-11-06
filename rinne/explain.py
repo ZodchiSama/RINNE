@@ -54,7 +54,7 @@ def why(state: State, anime: Anime, today: date | None = None) -> list[str]:
                    "a finished show or you start it"))
         rotation = scheduler.current_rotation(state.library)
         excluded = scheduler.excluded_airing(state.library, state.settings.allow_airing)
-        ranked = rank(state.library, None, rotation, today, excluded)
+        ranked = rank(state.library, None, rotation, today, excluded, taste=scheduler._taste(state, today))
         pos = next((n for n, s in enumerate(ranked, 1) if s.anime is anime), None)
         if anime.excluded:
             out.append(_("You marked it “never suggest”"))

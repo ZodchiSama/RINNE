@@ -257,6 +257,44 @@ def lookup(mal_id: int) -> Anime | None:
     return anime
 
 
+RECOMMENDATIONS_QUERY = """query ($ids: [Int]) {
+  Page(page: 1, perPage: 50) { media(idMal_in: $ids, type: ANIME) { idMal
+    recommendations(sort: [RATING_DESC], perPage: 10) { nodes { rating mediaRecommendation { %s } } } } }
+}""" % MEDIA_FIELDS
+
+
+def recommendations(mal_ids: list[int]) -> dict[int, list[tuple[int, Anime]]]:
+    """What AniList's users recommend to fans of each show: {mal_id: [(rating, show)]}, the shows
+    filled in like lookup() does. Cached for a day."""
+    out: dict[int, list[tuple[int, Anime]]] = {}
+    todo = []
+    for mid in mal_ids:
+        cached = _read_cache("recommend", mid, 1)
+        if cached is None:
+            todo.append(mid)
+        else:
+            out[mid] = _recs(cached)
+    if todo:
+        data = query(RECOMMENDATIONS_QUERY, {"ids": todo})
+        for m in (data.get("Page") or {}).get("media", []):
+            nodes = (m.get("recommendations") or {}).get("nodes", [])
+            _write_cache("recommend", m["idMal"], nodes)
+            out[m["idMal"]] = _recs(nodes)
+    return out
+
+
+def _recs(nodes: list[dict]) -> list[tuple[int, Anime]]:
+    recs = []
+    for n in nodes:
+        m = n.get("mediaRecommendation") or {}
+        if not m.get("idMal") or (n.get("rating") or 0) <= 0:
+            continue
+        anime = Anime(mal_id=m["idMal"], title=(m.get("title") or {}).get("romaji") or f"#{m['idMal']}")
+        apply_media(anime, m)
+        recs.append((n["rating"], anime))
+    return recs
+
+
 LIST_QUERY = """query ($name: String) { MediaListCollection(userName: $name, type: ANIME) {
   lists { entries { status progress score(format: POINT_10) priority media { %s } } } } }""" % MEDIA_FIELDS
 

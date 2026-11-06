@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QPushButton, QWidget
 from .. import scheduler
 from ..i18n import _, _n
 from ..models import Anime
-from ..recommender import SERIES, rank
+from ..recommender import SERIES
 from . import theme
 from .common import (
     format_label,
@@ -32,6 +32,7 @@ class UpNextPage(QWidget):
         self.area, inner = scroll_page()
         outer.addWidget(self.area)
         self.body = vbox(inner, 16, 28)
+        self.expanded: set[str] = set()  # priority levels opened with "Show all"
 
     def refresh(self) -> None:
         state = self.win.state
@@ -61,16 +62,8 @@ class UpNextPage(QWidget):
                         if a.episodes_total else 10**6):
             self.body.addWidget(self._succession(a, scheduler.preview_next(state, a)))
 
-        self.body.addSpacing(theme.px(8))
-        self.body.addWidget(label(_("Plan to Watch picks"), "h2"))
-        self.body.addWidget(label(_("Used when a series has no next season. Ranked by your taste, MAL "
-                                  "score, priority and variety."), "muted", wrap=True))
-        excluded = scheduler.excluded_airing(state.library, state.settings.allow_airing)
-        picks = rank(state.library, None, rotation, exclude=excluded)[:12]
-        if not picks:
-            self.body.addWidget(label(_("Your Plan to Watch list is empty."), "muted"))
-        for n, sug in enumerate(picks, 1):
-            self.body.addWidget(self._pick_row(n, sug))
+        self._recommended()
+        self._organized()
         self.body.addStretch()
         self.area.verticalScrollBar().setValue(scroll)
 
@@ -160,12 +153,97 @@ class UpNextPage(QWidget):
         lay.addLayout(col, 1)
         return frame
 
-    def _pick_row(self, n: int, sug) -> QFrame:
+    # ------------------------------------------------------------------ the organizer
+
+    def _recommended(self) -> None:
+        """New shows to add, recommended by fans of the shows you like (fetched in the background)."""
+        self.body.addSpacing(theme.px(8))
+        self.body.addWidget(label(_("Recommended for you"), "h2"))
+        self.body.addWidget(label(_("Not on your list yet: recommended by fans of the shows you've been "
+                                  "enjoying, and the kind of show you watch."), "muted", wrap=True))
+        found = self.win.discoveries
+        if found is None:
+            self.body.addWidget(label(_("Looking for recommendations…"), "faint"))
+            self.win.find_recommendations()
+        elif not found:
+            self.body.addWidget(label(_("Nothing to recommend yet — watch and rate a few shows, and "
+                                      "Rinne learns what you like."), "faint", wrap=True))
+        for sug in (found or [])[:6]:
+            add = QPushButton(_("Add to Plan to Watch"))
+            add.setObjectName("primary")
+            add.clicked.connect(lambda _c=False, a=sug.anime: self.win.add_recommended(a))
+            no = QPushButton(_("Not interested"))
+            no.setObjectName("ghost")
+            no.clicked.connect(lambda _c=False, a=sug.anime: self.win.dismiss_recommendation(a))
+            self.body.addWidget(self._pick_row(None, sug, [no, add], open_profile=False))
+
+    def _organized(self) -> None:
+        """Your Plan to Watch list in priority levels, best first."""
+        from .. import organizer
+        state = self.win.state
+        self.body.addSpacing(theme.px(8))
+        self.body.addWidget(label(_("Your Plan to Watch, in order"), "h2"))
+        self.body.addWidget(label(_("Ordered by what you actually watch: shows like the ones you've been "
+                                  "watching come first, shows like the ones you skip sink to the bottom. "
+                                  "When a series has no next season, the top pick takes over."),
+                                  "muted", wrap=True))
+        placed = organizer.organize(state)
+        if not placed:
+            self.body.addWidget(label(_("Your Plan to Watch list is empty."), "muted"))
+            return
+        shown = {"next": 5, "high": 5, "medium": 3, "low": 3, "bottom": 8, "unaired": 0}
+        n = 0
+        for key, _name in organizer.LEVELS + [organizer.NOT_OUT]:
+            rows = [p for p in placed if p.level == key]
+            if not rows:
+                continue
+            head = hbox(spacing=8)
+            head.addWidget(label(organizer.level_name(key), "cardTitle"))
+            head.addWidget(badge(str(len(rows)), "badgeAmber" if key == "bottom" else "badge"))
+            head.addStretch()
+            limit = len(rows) if key in self.expanded else shown[key]
+            if len(rows) > limit or key in self.expanded and len(rows) > shown[key]:
+                more = QPushButton(_("Show fewer") if key in self.expanded else
+                                   _n("Show all {n}", "Show all {n}", len(rows)))
+                more.setObjectName("ghost")
+                more.clicked.connect(lambda _c=False, k=key: self._toggle(k))
+                head.addWidget(more)
+            self.body.addLayout(head)
+            if key == "bottom":
+                self.body.addWidget(label(_("These don't look like what you watch. Keep them, or take them "
+                                          "off your list."), "faint", wrap=True))
+            for p in rows[:limit]:
+                n += 1
+                if key == "bottom":
+                    remove = QPushButton(_("Remove from list"))
+                    remove.setObjectName("ghost")
+                    remove.clicked.connect(lambda _c=False, p=p: self.win.remove_show(p.anime, p.why_remove))
+                    buttons = [remove]
+                elif key == "unaired":
+                    buttons = []
+                else:
+                    start = QPushButton(_("Start watching"))
+                    start.setObjectName("primary")
+                    start.clicked.connect(lambda _c=False, a=p.anime: self.win.start_show(a))
+                    never = QPushButton(_("Never suggest"))
+                    never.setObjectName("ghost")
+                    never.clicked.connect(lambda _c=False, a=p.anime: self.win.toggle_excluded(a))
+                    buttons = [never, start]
+                self.body.addWidget(self._pick_row(n, p.suggestion, buttons, against=p.why_remove or None))
+            n += len(rows) - min(limit, len(rows))
+
+    def _toggle(self, key: str) -> None:
+        self.expanded ^= {key}
+        self.refresh()
+
+    def _pick_row(self, n: int | None, sug, buttons: list | None = None, open_profile: bool = True,
+                  against: list[str] | None = None) -> QFrame:
         a = sug.anime
         frame, lay = card(margins=10, spacing=14, horizontal=True)
-        frame.setProperty("clickable", True)
-        Clickable(frame).clicked.connect(lambda: self.win.open_profile(a))
-        if not theme.COMPACT:
+        if open_profile:  # (a recommended show isn't in your library, so it has no profile here)
+            frame.setProperty("clickable", True)
+            Clickable(frame).clicked.connect(lambda: self.win.open_profile(a))
+        if n is not None and not theme.COMPACT:
             num = label(str(n), "h2")
             num.setFixedWidth(theme.px(26))
             num.setAlignment(Qt.AlignCenter)
@@ -182,24 +260,20 @@ class UpNextPage(QWidget):
         top.addWidget(label(_("{value} eps").format(value=a.episodes_total or '?'), "faint"))
         top.addStretch()
         mid.addLayout(top)
-        good = [t for p, t in sug.reasons if p > 0][:3]
-        bad = [t for p, t in sug.reasons if p < 0][:2]
+        good = [] if against else [t for p, t in sug.reasons if p > 0][:3]
+        bad = against or [t for p, t in sug.reasons if p < 0][:2]
         text = "  ·  ".join(good)
         if bad:
             text += ("  ·  " if text else "") + "  ·  ".join(f"<span style='color:{theme.DANGER}'>{t}</span>" for t in bad)
         mid.addWidget(label(text, "small", wrap=True, rich=True))
         lay.addLayout(mid, 1)
-        start = QPushButton(_("Start watching"))
-        start.setObjectName("primary")
-        start.clicked.connect(lambda: self.win.start_show(a))
-        never = QPushButton(_("Never suggest"))
-        never.setObjectName("ghost")
-        never.clicked.connect(lambda: self.win.toggle_excluded(a))
+        if not buttons:
+            return frame
         if theme.COMPACT:  # buttons under the text on phones, wrapping if needed
-            mid.addWidget(button_row(never, start))
+            mid.addWidget(button_row(*buttons))
         else:
-            lay.addWidget(never)
-            lay.addWidget(start)
+            for b in buttons:
+                lay.addWidget(b)
         return frame
 
 

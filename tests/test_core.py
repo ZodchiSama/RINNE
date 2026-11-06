@@ -1417,3 +1417,90 @@ def test_episodes_skipped_after_overtime_are_planned_again():
     scheduler.replan(st, WEEK_START + timedelta(days=3))
     eps = [(i.day, i.episode) for i in sorted(st.week.items, key=lambda i: i.day)]
     assert [e for _d, e in eps][:4] == [15, 16, 17, 18] and eps[0] == (0, 15)
+
+
+def test_pausing_a_show_frees_its_place_on_unfinished_earlier_days():
+    """A paused show's unwatched episode kept Monday unfinished for good; now another show fills it."""
+    st = make_state(show(1, status=WATCHING, episodes_total=50, title="A"), show(2, status=WATCHING, episodes_total=50,
+                    title="B"), show(3, status=WATCHING, episodes_total=50, title="C"),
+                    daily_episodes=[2] * 7, max_eps_per_show_per_day=1)
+    scheduler.replan(st, WEEK_START)
+    monday = st.week.for_day(1)
+    paused = monday[0].mal_id
+    other = next(i for i in monday if i.mal_id != paused)
+    wednesday = WEEK_START + timedelta(days=3)
+    st.library[paused].paused = True
+    scheduler.replan(st, wednesday, rebuild_today=True)
+    new_monday = st.week.for_day(1)
+    assert paused not in {i.mal_id for i in new_monday}
+    assert len(new_monday) == 2 and other.mal_id in {i.mal_id for i in new_monday}  # refilled, not just shrunk
+    for m in {i.mal_id for i in st.week.items}:  # every show's episodes still run in day order
+        eps = [i.episode for i in sorted(st.week.items, key=lambda i: i.day) if i.mal_id == m]
+        assert eps == sorted(eps) and len(set(eps)) == len(eps)
+    st.day_log[(WEEK_START + timedelta(days=2)).isoformat()] = "done"  # settled days aren't touched
+    tue = [(i.mal_id, i.episode) for i in st.week.for_day(2)]
+    st.library[other.mal_id].paused = True
+    scheduler.replan(st, wednesday, rebuild_today=True)
+    assert [(i.mal_id, i.episode) for i in st.week.for_day(2)] == tue
+
+
+# --------------------------------------------------------------------------- watchlist organizer
+
+
+def _taste_library():
+    """You watch B (Action/Fantasy) lately and left A (Romance/Drama) untouched for weeks."""
+    today = WEEK_START + timedelta(days=30)
+    old = (today - timedelta(days=40)).isoformat()
+    shows = [show(1, "A", status=WATCHING, genres=["Romance", "Drama"], started_on=old, episodes_watched=1),
+             show(2, "B", status=WATCHING, genres=["Action", "Fantasy"], started_on=old, episodes_watched=6)]
+    ptw = [show(10 + i, f"Action {i}", status=PLAN_TO_WATCH, genres=["Action", "Fantasy"], mean_score=7.5)
+           for i in range(4)]
+    ptw += [show(20 + i, f"Romance {i}", status=PLAN_TO_WATCH, genres=["Romance", "Drama"], mean_score=7.5)
+            for i in range(4)]
+    ptw += [show(30, "Not out", status=PLAN_TO_WATCH, airing_status=NOT_YET_AIRED, genres=["Action"])]
+    st = make_state(*shows, *ptw)
+    st.history = [{"d": (today - timedelta(days=d)).isoformat(), "m": 2, "e": d, "min": 24} for d in range(1, 7)]
+    return st, today
+
+
+def test_taste_learns_from_what_you_watch_and_what_you_skip():
+    from rinne import organizer
+    st, today = _taste_library()
+    t = organizer.taste(st, today)
+    assert t.genres["Action"] > 0 > t.genres["Romance"]
+    assert [a.mal_id for a, _s in t.liked] == [2] and [a.mal_id for a, _s in t.avoided] == [1]
+
+
+def test_organizer_puts_shows_like_the_ones_you_watch_first_and_others_last():
+    from rinne import organizer
+    st, today = _taste_library()
+    placed = organizer.organize(st, today)
+    order = [p.anime.mal_id for p in placed]
+    assert set(order[:4]) == {10, 11, 12, 13}  # like B, which you watch
+    assert set(order[4:8]) == {20, 21, 22, 23}  # like A, which you skip
+    assert placed[-1].anime.mal_id == 30 and placed[-1].level == "unaired"
+    assert placed[0].level == "next"
+    assert any("B" in t for _p, t in placed[0].suggestion.reasons)  # says why: like B
+    bottom = [p for p in placed if p.level == "bottom"]
+    assert bottom and all(p.anime.mal_id >= 20 and p.why_remove for p in bottom)
+    assert any("A" in r for r in bottom[0].why_remove)  # like A, which you haven't been watching
+
+
+def test_discover_recommends_new_shows_like_your_favourites():
+    from rinne import organizer
+    st, today = _taste_library()
+    fan = show(100, "Fan favourite", status=PLAN_TO_WATCH, genres=["Action", "Fantasy"], mean_score=8.5)
+    sequel = show(101, "Season 2 of something unseen", genres=["Action"], mean_score=9.0,
+                  relations={"prequel": [999]})
+    owned = show(10, "Already on your list", genres=["Action"])
+    unaired = show(102, "Announced", genres=["Action"], airing_status=NOT_YET_AIRED)
+    asked = []
+
+    def fetch(ids):
+        asked.extend(ids)
+        return {2: [(150, fan), (300, sequel), (90, owned), (80, unaired)]}
+    picks = organizer.discover(st, fetch, today)
+    assert asked == [2]  # only the shows you like are asked about
+    assert [s.anime.mal_id for s in picks] == [100]
+    assert "B" in picks[0].reasons[0][1]  # recommended by fans of B
+    assert organizer.discover(make_state(), fetch, today) == []  # nothing liked yet: nothing to ask

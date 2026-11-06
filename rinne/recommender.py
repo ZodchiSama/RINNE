@@ -11,6 +11,7 @@
      * prequels     — pushed down if you haven't finished its prequel
      * similarity   — genre overlap with the finished show
      * taste        — how you've scored completed shows in the same genres
+     * habits       — like what you've been watching lately, unlike what you skip (organizer.py)
      * quality      — MAL community mean score
      * priority     — the priority you set on MAL
      * variety      — avoid stacking the rotation with the same genres
@@ -140,6 +141,7 @@ def score_candidate(
     affinity: dict[str, float],
     today: date,
     statuses: tuple[str, ...] = (PLAN_TO_WATCH,),
+    taste=None,
 ) -> Suggestion | None:
     if cand.excluded or cand.status not in statuses:
         return None
@@ -184,9 +186,20 @@ def score_candidate(
     if affinity and cand.genres:
         vals = [affinity[g] for g in cand.genres if g in affinity]
         if vals:
-            taste = sum(vals) / len(vals) * 8
+            rated = sum(vals) / len(vals) * 8
             best = max(cand.genres, key=lambda g: affinity.get(g, -99))
-            add(taste, _("You rate {best} highly").format(best=best) if taste > 0 else _("Genres you usually rate lower"))
+            add(rated, _("You rate {best} highly").format(best=best) if rated > 0 else _("Genres you usually rate lower"))
+
+    if taste:
+        fit = taste.match(cand)
+        if fit > 0.05:
+            like = taste.closest(cand, liked=True)
+            add(fit * 30, _("Like {name}, which you've enjoyed").format(name=like.name) if like
+                else _("The kind of show you've been watching"))
+        elif fit < -0.05:
+            avoid = taste.closest(cand, liked=False)
+            add(fit * 30, _("Like {name}, which you haven't been watching").format(name=avoid.name) if avoid
+                else _("Not the kind of show you've been watching"))
 
     if cand.mean_score:
         add((cand.mean_score - 7.0) * 8, _("MAL score {mean_score:.2f}").format(mean_score=cand.mean_score))
@@ -218,6 +231,7 @@ def rank(
     active: list[Anime] | None = None,
     today: date | None = None,
     exclude: set[int] | None = None,
+    taste=None,
 ) -> list[Suggestion]:
     today = today or date.today()
     active = active if active is not None else [a for a in library.values() if a.status == WATCHING]
@@ -227,7 +241,7 @@ def rank(
     for cand in library.values():
         if cand.mal_id in exclude:
             continue
-        sug = score_candidate(cand, finished, library, active, affinity, today)
+        sug = score_candidate(cand, finished, library, active, affinity, today, taste=taste)
         if sug:
             out.append(sug)
     out.sort(key=lambda s: (-s.score, s.anime.title))
@@ -245,13 +259,14 @@ def pick_replacement(
     exclude: set[int] | None = None,
     get: Getter | None = None,
     include_extras: bool = True,
+    taste=None,
 ) -> Suggestion | None:
     """The series continuation if there is one, else the best Plan-to-Watch pick."""
     today = today or date.today()
     nxt, notes = follow_series(finished, get or library.get, today, include_extras)
     if nxt is not None:
         return Suggestion(nxt, 1000.0, SERIES, [(0.0, r) for r in notes])
-    ranked = rank(library, finished, active, today, exclude)
+    ranked = rank(library, finished, active, today, exclude, taste=taste)
     if not ranked:
         return None
     best = ranked[0]

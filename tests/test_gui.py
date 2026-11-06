@@ -16,7 +16,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QThread  # noqa: E402
 from PySide6.QtGui import QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget  # noqa: E402
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QPushButton, QWidget  # noqa: E402
 
 from rinne.models import FINISHED_AIRING, Anime, Settings  # noqa: E402
 from rinne.storage import State, load_state, save_state  # noqa: E402
@@ -38,6 +38,7 @@ def no_waiting_popups(monkeypatch):
         popups.append(title)
         return QMessageBox.StandardButton.NoButton
     monkeypatch.setattr(QDialog, "exec", opened)
+    monkeypatch.setattr(QMessageBox, "exec", opened)
     for name in ("warning", "information", "question", "critical"):
         monkeypatch.setattr(QMessageBox, name, box)
     yield
@@ -705,3 +706,53 @@ def test_halloween_cant_be_picked_outside_october(win, app, monkeypatch):
              if card.objectName() == "themeCard" and card.isVisible()
              for lbl in card.findChildren(QLabel)}
     assert "Midnight" in names and "Halloween" not in names
+
+
+def test_removing_a_show_takes_it_off_your_list_and_your_accounts(win, app, monkeypatch):
+    from rinne import sync
+    st = win.state
+    st.settings.anilist_token, st.settings.sync_anilist = "token", True
+    st.synced["anilist"] = sync.baseline(st.library)
+    mushishi = st.library[4]
+    asked = []
+    monkeypatch.setattr(type(win), "_confirm_remove", lambda self, a, reasons, accounts: asked.append(accounts) or True)
+    monkeypatch.setattr(win, "schedule_sync", lambda: None)
+    assert win.remove_show(mushishi, ["Not the kind of show you've been watching"])
+    assert asked == [["AniList"]] and 4 not in st.library
+    assert st.removals == {"anilist": [{"mal_id": 4, "anilist_id": 4, "title": "Mushishi"}]}
+    # A background pull before the removal is sent doesn't bring it back.
+    from rinne import anilist
+    monkeypatch.setattr(anilist, "fetch_user_list", lambda *a, **k: ([show(4, "Mushishi", status="plan_to_watch")], []))
+    win.pull_account("anilist", quiet=True)
+    for _i in range(100):
+        app.processEvents()
+        QThread.msleep(10)
+    assert 4 not in st.library
+    # The sync sends it, and once AniList confirms, it's done.
+    deleted = []
+    monkeypatch.setattr(sync, "anilist_delete", lambda token, aid: deleted.append(aid))
+    monkeypatch.setattr(sync, "anilist_push", lambda token, a: None)
+    win.sync_now()
+    for _i in range(100):
+        app.processEvents()
+        if not st.removals:
+            break
+        QThread.msleep(10)
+    assert deleted == [4] and st.removals == {} and 4 not in st.synced["anilist"]
+
+
+def test_up_next_shows_your_list_in_priority_levels_and_recommendations(win, app):
+    from PySide6.QtWidgets import QLabel
+
+    from rinne.recommender import Suggestion
+    win.discoveries = [Suggestion(show(77, "Recommended show", status="plan_to_watch"), 10.0,
+                                  reasons=[(10.0, "Recommended by fans of Frieren")])]
+    win._go(1)
+    win.refresh()
+    app.processEvents()
+    texts = {lbl.text() for lbl in win.next_page.findChildren(QLabel)}
+    assert "Recommended for you" in texts and "Recommended show" in texts and "Watch next" in texts
+    buttons = {b.text(): b for b in win.next_page.findChildren(QPushButton)}
+    buttons["Add to Plan to Watch"].click()
+    app.processEvents()
+    assert win.state.library[77].status == "plan_to_watch" and win.discoveries == []
