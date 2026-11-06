@@ -279,16 +279,7 @@ def test_unfinished_day_waits_and_its_episodes_are_not_planned_twice():
     eps = [i.episode for i in st.week.items]
     assert len(eps) == len(set(eps))  # no episode planned twice
     assert st.day_log == {}  # nothing fails until the week is over
-    # Reschedule missed episodes: the unwatched ones move forward, and those days count as failed.
-    assert scheduler.missed_days(st, wednesday) == [0, 1]
-    moved = scheduler.reschedule_missed(st, wednesday)
-    assert moved == 3  # Sunday's episode 2 and Monday's two
-    assert [(i.episode, i.done) for i in st.week.for_day(0)] == [(1, True)]
-    assert st.day_log == {WEEK_START.isoformat(): "failed", (WEEK_START + timedelta(days=1)).isoformat(): "failed"}
-    assert not scheduler.day_done(st, 0)  # only its ticked episode is left, but it stays failed
-    later = [i.episode for i in st.week.items if i.day >= 2]
-    assert later[:3] == [2, 3, 4] and len(later) == len(set(later))  # picked up where you left off
-    assert scheduler.missed_days(st, wednesday) == []
+
 
 
 def test_completed_days_are_logged_and_unticking_forgets_them():
@@ -1132,7 +1123,7 @@ def test_seasonal_picks_favour_horror_in_october():
 
 
 def test_replanning_never_puts_an_episode_before_one_ticked_early():
-    """Monster: 36 ticked early on Friday, then a reschedule put 37 on Thursday, ahead of it."""
+    """Monster: 36 ticked early on Friday, then a replan put 37 on Thursday, ahead of it."""
     st = make_state(show(1, status=WATCHING, episodes_total=74, episodes_watched=34),
                     show(2, status=WATCHING, episodes_total=50), daily_episodes=[2] * 7)
     sunday = WEEK_START
@@ -1140,25 +1131,11 @@ def test_replanning_never_puts_an_episode_before_one_ticked_early():
     thursday = sunday + timedelta(days=4)
     friday_ep = next(i for i in st.week.items if i.mal_id == 1 and i.day == 5)
     scheduler.toggle_item(st, friday_ep, thursday)  # watched ahead
-    assert scheduler.reschedule_missed(st, thursday)
+    scheduler.replan(st, thursday, rebuild_today=True)  # any replan (a day's amount changed…)
     eps = sorted((i.day, i.episode) for i in st.week.items if i.mal_id == 1)
     assert [e for _d, e in eps] == sorted(e for _d, e in eps)  # day order follows episode order
     later = [d for d, e in eps if e > friday_ep.episode]
     assert all(d >= 5 for d in later)
-
-
-def test_reschedule_can_be_undone():
-    st = make_state(show(1, status=WATCHING, episodes_total=50), show(2, status=WATCHING, episodes_total=50),
-                    daily_episodes=[2] * 7)
-    scheduler.replan(st, WEEK_START)
-    wednesday = WEEK_START + timedelta(days=3)
-    before = [(i.day, i.mal_id, i.episode, i.done) for i in st.week.items]
-    snap = scheduler.plan_snapshot(st)
-    assert scheduler.reschedule_missed(st, wednesday)
-    assert st.day_log  # earlier days failed
-    scheduler.restore_plan(st, snap)
-    assert [(i.day, i.mal_id, i.episode, i.done) for i in st.week.items] == before
-    assert not any(v == "failed" for v in st.day_log.values())
 
 
 def test_lineup_never_starts_a_sequel_early_or_fills_airing_slots_with_bad_picks():
@@ -1504,3 +1481,26 @@ def test_discover_recommends_new_shows_like_your_favourites():
     assert [s.anime.mal_id for s in picks] == [100]
     assert "B" in picks[0].reasons[0][1]  # recommended by fans of B
     assert organizer.discover(make_state(), fetch, today) == []  # nothing liked yet: nothing to ask
+
+
+def test_pausing_on_friday_gives_monday_a_new_show_to_finish():
+    """Monday had two shows; one episode was watched. On Friday the other show is paused: Monday
+    gets a different show in its place, so the day can still be finished (not failed)."""
+    st = make_state(show(1, status=WATCHING, episodes_total=50, title="Anime 1"),
+                    show(2, status=WATCHING, episodes_total=50, title="Anime 2"),
+                    show(3, status=WATCHING, episodes_total=50, title="Anime 3"),
+                    daily_episodes=[2] * 7, max_eps_per_show_per_day=1)
+    scheduler.replan(st, WEEK_START)
+    monday = st.week.for_day(1)
+    watched, unwatched = monday[0], monday[1]
+    scheduler.toggle_item(st, watched, WEEK_START + timedelta(days=1))
+    friday = WEEK_START + timedelta(days=5)
+    st.library[unwatched.mal_id].paused = True
+    scheduler.replan(st, friday, rebuild_today=True)
+    now = st.week.for_day(1)
+    assert len(now) == 2 and watched in now and watched.done  # what you watched stays
+    other = next(i for i in now if i is not watched)
+    assert other.mal_id not in (unwatched.mal_id, watched.mal_id) and not other.done  # a new show to finish
+    assert (WEEK_START + timedelta(days=1)).isoformat() not in st.day_log  # not failed: still open
+    scheduler.toggle_item(st, other, friday)
+    assert st.day_log[(WEEK_START + timedelta(days=1)).isoformat()] == "done"  # and it can be completed

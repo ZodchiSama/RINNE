@@ -504,62 +504,13 @@ def _day_iso(state: State, day: int) -> str:
 
 
 def day_failed(state: State, day: int) -> bool:
-    """The day was given up: its episodes were rescheduled (or the week ended with it unfinished)."""
+    """The day counts as failed: the week (and any Overtime) ended with it unfinished."""
     return bool(state.week) and state.day_log.get(_day_iso(state, day)) == "failed"
 
 
 def day_done(state: State, day: int) -> bool:
     """Everything planned for the day is ticked, and it wasn't given up first."""
     return bool(state.week) and state.week.day_complete(day) and not day_failed(state, day)
-
-
-def missed_days(state: State, today: date | None = None) -> list[int]:
-    """Earlier days of this week with episodes still unticked (not yet rescheduled)."""
-    today = today or date.today()
-    week = state.week
-    if not week or not week.calendar:
-        return []
-    start = date.fromisoformat(week.week_start)
-    return [d for d in range(PLAN_DAYS) if start + timedelta(days=d) < today
-            and any(not i.done for i in week.for_day(d))]
-
-
-def reschedule_missed(state: State, today: date | None = None) -> int:
-    """Move the unticked episodes of earlier days into today and the rest of the week. Those days
-    count as failed (rescheduling doesn't dodge the weekly goal); manual moves and reorders from
-    today on are cleared so the rest of the week is shared out evenly again. Returns how many
-    episodes moved."""
-    today = today or date.today()
-    week = state.week
-    days = missed_days(state, today)
-    if not days:
-        return 0
-    start = date.fromisoformat(week.week_start)
-    moved = [i for i in week.items if i.day in days and not i.done]
-    week.items = [i for i in week.items if not (i.day in days and not i.done)]
-    for d in days:
-        state.day_log[(start + timedelta(days=d)).isoformat()] = "failed"
-    iso = today.isoformat()
-    state.moves = [m for m in state.moves if m.get("from", "") < iso and m.get("to", "") < iso]
-    state.day_order = {k: v for k, v in state.day_order.items() if k < iso}
-    replan(state, today, rebuild_today=True)
-    return len(moved)
-
-
-def plan_snapshot(state: State) -> dict:
-    """What Reschedule changes (the week, the day log, moves and orders), so it can be undone."""
-    return {"week": copy.deepcopy(state.week), "day_log": dict(state.day_log),
-            "moves": copy.deepcopy(state.moves), "day_order": copy.deepcopy(state.day_order)}
-
-
-def restore_plan(state: State, snap: dict) -> None:
-    """Undo a Reschedule. Episodes ticked since are ticked again in the restored plan."""
-    state.week = snap["week"]
-    state.day_log = snap["day_log"]
-    state.moves = snap["moves"]
-    state.day_order = snap["day_order"]
-    mark_watched_items(state)
-    update_day_log(state)
 
 
 def plan_start(state: State) -> date | None:
@@ -586,7 +537,7 @@ def update_day_log(state: State) -> None:
     for day in range(PLAN_DAYS):
         iso = (start + timedelta(days=day)).isoformat()
         if state.day_log.get(iso) == "failed":
-            continue  # rescheduled: it stays failed
+            continue  # failed stays failed
         if week.day_complete(day):
             state.day_log[iso] = "done"
         elif state.day_log.get(iso) == "done":
