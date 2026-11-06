@@ -1504,3 +1504,15 @@ def test_pausing_on_friday_gives_monday_a_new_show_to_finish():
     assert (WEEK_START + timedelta(days=1)).isoformat() not in st.day_log  # not failed: still open
     scheduler.toggle_item(st, other, friday)
     assert st.day_log[(WEEK_START + timedelta(days=1)).isoformat()] == "done"  # and it can be completed
+
+
+def test_a_paused_show_left_on_an_unfinished_day_is_noticed():
+    st = make_state(show(1, status=WATCHING, episodes_total=50), show(2, status=WATCHING, episodes_total=50),
+                    daily_episodes=[2] * 7)
+    scheduler.replan(st, WEEK_START)
+    friday = WEEK_START + timedelta(days=5)
+    assert not scheduler.needs_refill(st, friday)
+    st.library[1].paused = True  # paused without a replan (e.g. by an older version)
+    assert scheduler.needs_refill(st, friday)
+    scheduler.replan(st, friday)
+    assert not scheduler.needs_refill(st, friday)

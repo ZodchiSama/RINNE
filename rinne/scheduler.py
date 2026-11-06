@@ -513,6 +513,23 @@ def day_done(state: State, day: int) -> bool:
     return bool(state.week) and state.week.day_complete(day) and not day_failed(state, day)
 
 
+def needs_refill(state: State, today: date | None = None) -> bool:
+    """An earlier day you haven't finished still holds an unwatched episode of a show you've
+    paused (or taken off Watching): a replan hands its spot to another show."""
+    today = today or date.today()
+    week = state.week
+    if not week or not week.calendar:
+        return False
+    start = date.fromisoformat(week.week_start)
+    for i in week.items:
+        on = start + timedelta(days=i.day)
+        a = state.library.get(i.mal_id)
+        if (on < today and not i.done and state.day_log.get(on.isoformat()) not in ("done", "failed", "saved")
+                and (a is None or a.status != WATCHING or a.paused)):
+            return True
+    return False
+
+
 def plan_start(state: State) -> date | None:
     return date.fromisoformat(state.week.week_start) if state.week else None
 
