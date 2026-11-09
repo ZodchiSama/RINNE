@@ -698,3 +698,13 @@ def test_days_of_two_or_more_episodes_number_their_slots(win, app):
     texts = [w.text() for w in win.week_page.findChildren(QLabel)]
     assert "Slot 1" in texts and "Slot 3" in texts
     assert len([f for f in win.week_page.findChildren(QFrame) if f.objectName() == "openSlot"]) >= 2
+
+
+def test_spoiler_tags_are_blurred_until_clicked(win, app):
+    from PySide6.QtWidgets import QGraphicsBlurEffect
+    from rinne.gui.profile import tag_chip
+    safe = tag_chip("Badminton", 91, "Theme", blurred=False)
+    hidden = tag_chip("Unrequited Love", 70, "Theme", blurred=True)
+    assert safe.graphicsEffect() is None and isinstance(hidden.graphicsEffect(), QGraphicsBlurEffect)
+    hidden.mousePressEvent(None)
+    assert hidden.graphicsEffect() is None and "70%" in hidden.toolTip()

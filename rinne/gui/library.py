@@ -146,7 +146,7 @@ class LibraryPage(QWidget):
         titles.addWidget(label(_("Library"), "h1"))
         self.count = label("", "muted", wrap=True)
         titles.addWidget(self.count)
-        self.search = QLineEdit(placeholderText=_("Search your list…"))
+        self.search = QLineEdit(placeholderText=_("Search titles, genres and tags…"))
         self.sort = QComboBox()
         for text, key in SORTS:
             self.sort.addItem(_("Sort: {name}").format(name=_(text)), key)
@@ -267,12 +267,13 @@ class LibraryPage(QWidget):
     def refresh(self) -> None:
         self._arrange_header()
         state = self.win.state
+        spoilers = state.settings.show_spoiler_tags
         key = self.sort.currentData()
         items = []
         for a in state.library.values():
             item = QStandardItem(a.name)
             item.setData(a.mal_id, ID_ROLE)
-            item.setData(" ".join(a.all_titles()).lower(), SEARCH_ROLE)
+            item.setData(" ".join(a.all_titles() + a.genres + a.tag_names(spoilers)).lower(), SEARCH_ROLE)
             item.setData(a.status, STATUS_ROLE)
             item.setEditable(False)
             if key == "score":

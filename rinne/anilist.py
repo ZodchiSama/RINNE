@@ -26,7 +26,7 @@ BATCH = 50
 
 MEDIA_FIELDS = """
   id idMal title { romaji english native } format episodes duration status averageScore genres
-  tags { name rank isMediaSpoiler } startDate { year month day }
+  tags { name rank category isMediaSpoiler isGeneralSpoiler } startDate { year month day }
   nextAiringEpisode { episode airingAt } coverImage { extraLarge large color } bannerImage
   externalLinks { site url type }
   relations { edges { relationType node { id idMal type format status title { romaji english native }
@@ -164,6 +164,9 @@ def apply_media(anime: Anime, m: dict) -> None:
     tags = [x["name"] for x in m.get("tags") or []
             if x.get("rank", 0) >= 75 and not x.get("isMediaSpoiler")][:3]
     anime.genres = list(m.get("genres") or []) + tags
+    anime.tags = [{"name": x["name"], "rank": x.get("rank") or 0, "category": x.get("category") or "",
+                   "spoiler": bool(x.get("isMediaSpoiler") or x.get("isGeneralSpoiler"))}
+                  for x in sorted(m.get("tags") or [], key=lambda x: -(x.get("rank") or 0)) if x.get("name")]
     anime.episode_minutes = m.get("duration") or anime.episode_minutes
     if m.get("episodes"):
         anime.episodes_total = m["episodes"]

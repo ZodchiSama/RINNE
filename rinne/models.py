@@ -38,7 +38,7 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 DEFAULT_EPISODE_MINUTES = 24
 # Bump when AniList data gains new fields, so existing entries are re-fetched once.
 # 2: official streaming links.
-META_VERSION = 2
+META_VERSION = 3  # 3: every AniList tag, with its rank and spoiler flags
 
 ROMAJI = "romaji"
 ENGLISH = "english"
@@ -80,6 +80,9 @@ class Anime:
     next_airing: str = ""  # local ISO datetime of next_episode
     enriched: bool = False
     meta_version: int = 0  # which META_VERSION the AniList details were fetched with
+    # AniList tags, most relevant first: [{"name", "rank" (0–100), "spoiler" (True if it gives
+    # something away), "category"}]
+    tags: list[dict] = field(default_factory=list)
     streaming: list[dict] = field(default_factory=list)  # official streams [{"site", "url"}]
     # HD artwork from ani.zip / TheTVDB, fetched on demand (not part of META_FIELDS).
     fanart_url: str = ""  # 1920×1080 background
@@ -107,6 +110,10 @@ class Anime:
         if title_language == RUSSIAN and self.title_ru:
             return self.title_ru
         return self.title_romaji or self.title
+
+    def tag_names(self, spoilers: bool = False, min_rank: int = 0) -> list[str]:
+        return [t["name"] for t in self.tags
+                if (spoilers or not t.get("spoiler")) and t.get("rank", 0) >= min_rank]
 
     def all_titles(self) -> list[str]:
         seen, out = set(), []
@@ -174,7 +181,7 @@ META_FIELDS = (
     "mean_score", "genres", "episode_minutes", "airing_status", "broadcast_day", "aired_from",
     "relations", "relation_titles", "image_url", "banner_url", "cover_color", "title_romaji",
     "title_english", "title_native", "anilist_id", "next_episode", "next_airing", "streaming",
-    "enriched", "meta_version",
+    "enriched", "meta_version", "tags",
 )
 
 EPISODES = "episodes"
@@ -255,6 +262,7 @@ class Settings:
         return self.discord_app_id.strip() or DISCORD_APP_ID
     discord_show_cover: bool = True
     discord_buttons: bool = True
+    show_spoiler_tags: bool = False  # spoiler tags are blurred until clicked
     discord_private: bool = False
     # Updates
     check_updates: bool = True

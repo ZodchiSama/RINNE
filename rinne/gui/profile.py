@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRectF, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath
-from PySide6.QtWidgets import QFrame, QGraphicsOpacityEffect, QMenu, QPushButton, QWidget
+from PySide6.QtWidgets import QFrame, QGraphicsBlurEffect, QGraphicsOpacityEffect, QLabel, QMenu, QPushButton, QWidget
 
 from .. import anilist, artwork, explain, models
 from ..i18n import _, _n, N_, season_name, strftime
@@ -87,6 +87,27 @@ def clean_description(text: str) -> str:
     text = re.sub(r"\(Source:[^)]*\)", "", text)
     text = re.sub(r"<(?!/?(i|b|em|strong|br)\b)[^>]+>", "", text)
     return text.strip() or _("No synopsis available.")
+
+
+def tag_chip(name: str, rank: int, category: str, blurred: bool) -> QLabel:
+    """A tag; a spoiler one is blurred until it's clicked."""
+    chip = badge(name, "chipLabel")
+    tip = _("{rank}% relevant").format(rank=rank) + (f" · {category}" if category else "")
+    if not blurred:
+        chip.setToolTip(tip)
+        return chip
+    fx = QGraphicsBlurEffect(chip)
+    fx.setBlurRadius(theme.px(7))
+    chip.setGraphicsEffect(fx)
+    chip.setCursor(Qt.PointingHandCursor)
+    chip.setToolTip(_("Spoiler: click to reveal"))
+
+    def reveal(_e=None) -> None:
+        chip.setGraphicsEffect(None)
+        chip.setCursor(Qt.ArrowCursor)
+        chip.setToolTip(tip)
+    chip.mousePressEvent = reveal
+    return chip
 
 
 class Banner(QWidget):
@@ -486,12 +507,31 @@ class ProfilePage(QWidget):
         frame, lay = card(margins=18, spacing=10)
         lay.addWidget(label(_("Synopsis"), "h2"))
         lay.addWidget(selectable(label(clean_description(d.get("description") or ""), "body", wrap=True, rich=True)))
-        tags = list(d.get("genres") or []) + [t["name"] for t in d.get("tags") or []
-                                              if t.get("rank", 0) >= 70 and not t.get("isMediaSpoiler")][:8]
+        genres = list(d.get("genres") or [])
+        if genres:
+            flow = FlowLayout(spacing=6)
+            for g in genres:
+                flow.addWidget(badge(g, "chipLabel"))
+            host = QWidget()
+            host.setLayout(flow)
+            lay.addWidget(host)
+        tags = sorted((t for t in d.get("tags") or [] if t.get("name") and (t.get("rank") or 0) >= 40),
+                      key=lambda t: -(t.get("rank") or 0))
         if tags:
+            show_spoilers = self.win.state.settings.show_spoiler_tags
+            hidden = sum(bool(t.get("isMediaSpoiler") or t.get("isGeneralSpoiler")) for t in tags)
+            head = hbox(spacing=8)
+            head.addWidget(label(_("Tags"), "h2"))
+            if hidden and not show_spoilers:
+                head.addWidget(label(_n("{n} spoiler tag is blurred: click it to reveal",
+                                        "{n} spoiler tags are blurred: click one to reveal", hidden), "faint"))
+            head.addStretch()
+            lay.addLayout(head)
             flow = FlowLayout(spacing=6)
             for t in tags:
-                flow.addWidget(badge(t, "chipLabel"))
+                spoiler = bool(t.get("isMediaSpoiler") or t.get("isGeneralSpoiler"))
+                flow.addWidget(tag_chip(t["name"], t.get("rank") or 0, t.get("category") or "",
+                                        spoiler and not show_spoilers))
             host = QWidget()
             host.setLayout(flow)
             lay.addWidget(host)

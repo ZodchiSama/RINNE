@@ -320,6 +320,12 @@ class SettingsPage(DataSections, AboutSection, QWidget):
 
     def _build_schedule(self, s: Settings) -> None:
         self._header("Schedule", "How much you watch each day and how finished shows are replaced.")
+        self._group("Tags")
+        self._switch("Show spoiler tags",
+                     "Tags that give away the story (like a death or a twist) are blurred on a show's page "
+                     "and left out of search, until you click one. Turn on to always show them.",
+                     "show_spoiler_tags")
+
         self._group("Your week")
         mode_w = QWidget()
         ml = (vbox if theme.COMPACT else hbox)(mode_w, 8 if theme.COMPACT else 18)

@@ -1470,3 +1470,26 @@ def test_a_paused_show_left_on_an_unfinished_day_is_noticed():
     assert scheduler.needs_refill(st, friday)
     scheduler.replan(st, friday)
     assert not scheduler.needs_refill(st, friday)
+
+
+def test_anilist_tags_are_kept_with_their_spoiler_flags():
+    from rinne import anilist
+    a = Anime(mal_id=1, title="Ao no Hako")
+    anilist.apply_media(a, {"id": 5, "genres": ["Romance", "Sports"], "tags": [
+        {"name": "Badminton", "rank": 91, "category": "Theme-Game-Sport", "isMediaSpoiler": False},
+        {"name": "Unrequited Love", "rank": 70, "category": "Theme-Romance", "isMediaSpoiler": False,
+         "isGeneralSpoiler": True},
+        {"name": "Love Triangle", "rank": 80, "category": "Theme-Romance", "isMediaSpoiler": True},
+    ]})
+    assert [t["name"] for t in a.tags] == ["Badminton", "Love Triangle", "Unrequited Love"]
+    assert [t["spoiler"] for t in a.tags] == [False, True, True]
+    assert a.tag_names() == ["Badminton"]
+    assert a.tag_names(spoilers=True, min_rank=75) == ["Badminton", "Love Triangle"]
+    assert a.genres == ["Romance", "Sports", "Badminton"]  # only safe, strong tags count as genres
+    assert a.meta_version == models_meta_version()
+    assert Anime(mal_id=2, title="x", anilist_id=5, enriched=True, title_native="x", meta_version=2).needs_enrichment
+
+
+def models_meta_version():
+    from rinne.models import META_VERSION
+    return META_VERSION
