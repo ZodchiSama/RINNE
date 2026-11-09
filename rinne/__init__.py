@@ -3,7 +3,7 @@
 __version__ = "1.1.7"
 # 0 for releases. The experimental branch sets a build number, shown as "Experimental Build
 # v<version>.<n>" in the sidebar, About and the window title, so it can't be mistaken for one.
-EXPERIMENTAL_BUILD = 6
+EXPERIMENTAL_BUILD = 7
 
 
 def build_name() -> str:

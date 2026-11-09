@@ -34,13 +34,28 @@ CELEBRATION_MS = 1700  # check + confetti, before the finished day folds away
 FOLD_MS = 380
 
 
+def open_slot(n: int) -> QFrame:
+    """A slot of the day's amount with nothing planned in it (yet)."""
+    frame = QFrame()
+    frame.setObjectName("openSlot")
+    frame.setStyleSheet(f"QFrame#openSlot {{ border: 1px dashed {theme.BORDER}; border-radius: {theme.px(12)}px; }}")
+    lay = vbox(frame, 2, 12)
+    lay.addWidget(label(_("Slot {n}").format(n=n), "small"))
+    lay.addWidget(label(_("Open"), "faint"))
+    frame.setToolTip(_("Nothing is planned here yet. It fills when the plan is refreshed, or when "
+                       "one of your shows has a new episode out."))
+    frame.setMinimumWidth(theme.px(140))
+    return frame
+
+
 class ShowDayCard(QFrame):
     """One show's episodes for one day, stacked in a single card."""
 
     toggled = Signal(int)  # index into state.week.items
     opened = Signal()
 
-    def __init__(self, anime: Anime | None, entries: list[tuple[int, object]], missed: bool, parent=None):
+    def __init__(self, anime: Anime | None, entries: list[tuple[int, object]], missed: bool, parent=None,
+                 first_slot: int = 0):
         super().__init__(parent)
         self.setObjectName("episode")
         if theme.COMPACT:
@@ -70,7 +85,7 @@ class ShowDayCard(QFrame):
                 else "Episodes " + ", ".join(map(str, eps))
             col.addWidget(label(span, "faint", wrap=True))
 
-        for idx, it in entries:
+        for k, (idx, it) in enumerate(entries):
             row_w = QWidget()
             row = hbox(row_w, 8)
             ep = details.get(str(it.episode)) or {}
@@ -79,6 +94,8 @@ class ShowDayCard(QFrame):
                 row.addWidget(Cover(ep["image"], str(it.episode), 52, 30, 4))
             text = vbox(spacing=0)
             head = hbox(spacing=6)
+            if first_slot:  # a day of 2+ episodes: which of its slots this is
+                head.addWidget(badge(_("Slot {n}").format(n=first_slot + k), "badge"))
             head.addWidget(label(_("Episode {episode}").format(episode=it.episode), "small"))
             if total and it.episode == total:
                 head.addWidget(badge(_("Finale")))
@@ -773,13 +790,18 @@ class WeekPage(QWidget):
                 row.enable_drops(on)
                 row.moved.connect(self.win.move_show)
                 row.reordered.connect(self.win.reorder_day)
-            # One card per show, in the plan's order (fewest episodes left first).
+            # One card per show, in the plan's order (fewest episodes left first). A day of 2+
+            # episodes numbers its slots, and shows the ones nothing is planned in yet.
+            target = s.day_amount(on.weekday()) if s.plan_by == EPISODES else 0
+            slot = 1 if target >= 2 else 0
             groups: dict[int, list] = {}
             for n, it in day_items:
                 groups.setdefault(it.mal_id, []).append((n, it))
             for mal_id, entries in groups.items():
                 anime = state.library.get(mal_id)
-                show_card = ShowDayCard(anime, entries, on < today)
+                show_card = ShowDayCard(anime, entries, on < today, first_slot=slot)
+                if slot:
+                    slot += len(entries)
                 if anime:
                     self._add_share_menu(show_card, anime)
                 if on >= today:
@@ -788,6 +810,9 @@ class WeekPage(QWidget):
                 if anime:
                     show_card.opened.connect(lambda a=anime: self.win.open_profile(a))
                 row.add(show_card)
+            if slot and on >= today:
+                for n in range(slot, target + 1):
+                    row.add(open_slot(n))
             if on < today:
                 empty = "—"
             elif s.day_amount(on.weekday()) == 0:
