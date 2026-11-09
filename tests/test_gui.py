@@ -732,3 +732,13 @@ def test_up_next_shows_your_list_in_priority_levels_and_recommendations(win, app
     buttons["Add to Plan to Watch"].click()
     app.processEvents()
     assert win.state.library[77].status == "plan_to_watch" and win.discoveries == []
+
+
+def test_spoiler_tags_are_blurred_until_clicked(win, app):
+    from PySide6.QtWidgets import QGraphicsBlurEffect
+    from rinne.gui.profile import tag_chip
+    safe = tag_chip("Badminton", 91, "Theme", blurred=False)
+    hidden = tag_chip("Unrequited Love", 70, "Theme", blurred=True)
+    assert safe.graphicsEffect() is None and isinstance(hidden.graphicsEffect(), QGraphicsBlurEffect)
+    hidden.mousePressEvent(None)
+    assert hidden.graphicsEffect() is None and "70%" in hidden.toolTip()
