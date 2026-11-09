@@ -681,3 +681,20 @@ def test_halloween_cant_be_picked_outside_october(win, app, monkeypatch):
              if card.objectName() == "themeCard" and card.isVisible()
              for lbl in card.findChildren(QLabel)}
     assert "Midnight" in names and "Halloween" not in names
+
+
+def test_days_of_two_or_more_episodes_number_their_slots(win, app):
+    """Slots are numbered on a day of 2+ episodes, and a slot with nothing planned shows as open."""
+    from PySide6.QtWidgets import QFrame, QLabel
+    from rinne import scheduler
+    st = win.state
+    st.settings.daily_episodes = [3] * 7
+    scheduler.replan(st, rebuild_today=True)
+    today = (date.today() - date.fromisoformat(st.week.week_start)).days
+    for it in [i for i in st.week.items if i.day == today][1:]:
+        st.week.items.remove(it)  # only one episode planned today, of three
+    win.week_page.refresh()
+    app.processEvents()
+    texts = [w.text() for w in win.week_page.findChildren(QLabel)]
+    assert "Slot 1" in texts and "Slot 3" in texts
+    assert len([f for f in win.week_page.findChildren(QFrame) if f.objectName() == "openSlot"]) >= 2
