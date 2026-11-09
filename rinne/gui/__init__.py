@@ -15,6 +15,34 @@ def _windows_setup() -> None:
         pass
 
 
+def input_method_fix(env=None, plugin_dir: str | None = None) -> str | None:
+    """Typing with an input method (Japanese, Chinese, Korean…) when the one asked for has no plugin.
+
+    PySide6 from pip ships Qt's ibus plugin but not fcitx's, so with QT_IM_MODULE=fcitx (fcitx5's
+    usual setup) Qt silently gets no input method at all. On Wayland, Qt's own text-input protocol
+    talks to fcitx5 (and ibus) through the compositor; on X11, fcitx5 also answers as ibus.
+    Returns the module switched to, if any."""
+    import os
+    env = os.environ if env is None else env
+    if not sys.platform.startswith("linux"):
+        return None
+    wanted = env.get("QT_IM_MODULE", "").strip().lower()
+    if not wanted.startswith("fcitx"):
+        return None
+    if plugin_dir is None:
+        from PySide6.QtCore import QLibraryInfo
+        plugin_dir = os.path.join(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath), "platforminputcontexts")
+    try:
+        if any("fcitx" in name for name in os.listdir(plugin_dir)):
+            return None  # Qt can talk to fcitx itself
+    except OSError:
+        pass
+    platform = env.get("QT_QPA_PLATFORM", "")
+    wayland = bool(env.get("WAYLAND_DISPLAY")) and (not platform or platform.startswith("wayland"))
+    env["QT_IM_MODULE"] = "wayland" if wayland else "ibus"
+    return env["QT_IM_MODULE"]
+
+
 def main() -> int:
     from ..net import use_bundled_certificates
     use_bundled_certificates()  # before anything goes online (the self-test checks HTTPS too)
@@ -33,6 +61,7 @@ def main() -> int:
     from .desktop import app_icon
     from .window import MainWindow
 
+    input_method_fix()  # before Qt starts: it picks the input method once
     app = QApplication(sys.argv)
     app.setApplicationName(DISPLAY_NAME)
     app.setDesktopFileName(os.environ.get("FLATPAK_ID") or APP_NAME)  # matches the .desktop file

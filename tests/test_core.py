@@ -1539,3 +1539,19 @@ def test_anilist_tags_are_kept_with_their_spoiler_flags():
 def models_meta_version():
     from rinne.models import META_VERSION
     return META_VERSION
+
+
+def test_fcitx_without_its_qt_plugin_falls_back_to_one_that_works(tmp_path, monkeypatch):
+    from rinne.gui import input_method_fix
+    monkeypatch.setattr(sys, "platform", "linux")
+    plugins = tmp_path / "pic"
+    plugins.mkdir()
+    (plugins / "libibusplatforminputcontextplugin.so").write_text("")
+    env = {"QT_IM_MODULE": "fcitx", "WAYLAND_DISPLAY": "wayland-1", "QT_QPA_PLATFORM": "wayland;xcb"}
+    assert input_method_fix(env, str(plugins)) == "wayland" and env["QT_IM_MODULE"] == "wayland"
+    env = {"QT_IM_MODULE": "fcitx", "QT_QPA_PLATFORM": "xcb", "WAYLAND_DISPLAY": "wayland-1"}
+    assert input_method_fix(env, str(plugins)) == "ibus"
+    (plugins / "libfcitx5platforminputcontextplugin.so").write_text("")
+    env = {"QT_IM_MODULE": "fcitx", "WAYLAND_DISPLAY": "wayland-1"}
+    assert input_method_fix(env, str(plugins)) is None and env["QT_IM_MODULE"] == "fcitx"
+    assert input_method_fix({"QT_IM_MODULE": "ibus"}, str(plugins)) is None
