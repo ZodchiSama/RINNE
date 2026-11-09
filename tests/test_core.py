@@ -1394,3 +1394,19 @@ def test_episodes_skipped_after_overtime_are_planned_again():
     scheduler.replan(st, WEEK_START + timedelta(days=3))
     eps = [(i.day, i.episode) for i in sorted(st.week.items, key=lambda i: i.day)]
     assert [e for _d, e in eps][:4] == [15, 16, 17, 18] and eps[0] == (0, 15)
+
+
+def test_fcitx_without_its_qt_plugin_falls_back_to_one_that_works(tmp_path, monkeypatch):
+    from rinne.gui import input_method_fix
+    monkeypatch.setattr(sys, "platform", "linux")
+    plugins = tmp_path / "pic"
+    plugins.mkdir()
+    (plugins / "libibusplatforminputcontextplugin.so").write_text("")
+    env = {"QT_IM_MODULE": "fcitx", "WAYLAND_DISPLAY": "wayland-1", "QT_QPA_PLATFORM": "wayland;xcb"}
+    assert input_method_fix(env, str(plugins)) == "wayland" and env["QT_IM_MODULE"] == "wayland"
+    env = {"QT_IM_MODULE": "fcitx", "QT_QPA_PLATFORM": "xcb", "WAYLAND_DISPLAY": "wayland-1"}
+    assert input_method_fix(env, str(plugins)) == "ibus"
+    (plugins / "libfcitx5platforminputcontextplugin.so").write_text("")
+    env = {"QT_IM_MODULE": "fcitx", "WAYLAND_DISPLAY": "wayland-1"}
+    assert input_method_fix(env, str(plugins)) is None and env["QT_IM_MODULE"] == "fcitx"
+    assert input_method_fix({"QT_IM_MODULE": "ibus"}, str(plugins)) is None
