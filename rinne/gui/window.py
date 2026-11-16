@@ -452,12 +452,15 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
 
     def _apply_layout_chrome(self) -> None:
         """Show the navigation of the current layout (the phone layout always uses the bottom bar)."""
+        from .layouts import LAYOUTS
+        if self.state.settings.ui_layout not in dict(LAYOUTS):
+            self.state.settings.ui_layout = "classic"  # a layout that's since been retired
         key = self.state.settings.ui_layout
         compact = bool(self._compact)
         self.sidebar.setVisible(not compact and key == "classic")
         self.rail.setVisible(not compact and key == "timeline")
-        self.topbar.setVisible(not compact and key == "poster")
-        self.bottom_bar.setVisible(compact or key == "agenda")
+        self.topbar.setVisible(not compact and key == "gallery")
+        self.bottom_bar.setVisible(compact)
         if hasattr(self, "layout_btn"):
             from .layouts import layout_name
             self.layout_btn.setText(_("Layout: {name}  ▸").format(name=layout_name(key)))

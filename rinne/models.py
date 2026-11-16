@@ -265,7 +265,7 @@ class Settings:
     discord_buttons: bool = True
     show_spoiler_tags: bool = False  # spoiler tags are blurred until clicked
     discord_private: bool = False
-    ui_layout: str = "classic"  # experimental: classic, timeline, poster or agenda (gui/layouts.py)
+    ui_layout: str = "classic"  # experimental: classic, timeline or gallery (gui/layouts.py)
     # Updates
     check_updates: bool = True
     last_update_check: str = ""  # ISO date

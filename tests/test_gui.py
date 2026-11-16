@@ -771,15 +771,15 @@ def test_layouts_switch_and_tick(win, app):
         assert win.week_host.currentWidget() is win.week_host.views[key]
         assert win.sidebar.isVisibleTo(win) == (key == "classic")
         assert win.rail.isVisibleTo(win) == (key == "timeline")
-        assert win.topbar.isVisibleTo(win) == (key == "poster")
+        assert win.topbar.isVisibleTo(win) == (key == "gallery")
     win.next_layout()
     assert win.state.settings.ui_layout == "classic"
-    win.set_layout("agenda")
+    win.set_layout("gallery")
     nxt = win.next_up()
     if nxt:
-        page = win.week_host.views["agenda"]
-        from PySide6.QtWidgets import QPushButton
-        ticks = [b for b in page.findChildren(QPushButton) if b.objectName() == "layoutTick" and not b.isHidden()]
-        ticks[0].click()
+        from rinne.gui.layouts import PosterTile
+        page = win.week_host.views["gallery"]
+        tile = next(t for t in page.findChildren(PosterTile) if not t.isHidden() and not t.it.done)
+        tile.win.toggle_item(tile.idx)
         assert win.next_up() != nxt
     win.set_layout("classic")
