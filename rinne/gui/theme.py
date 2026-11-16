@@ -206,8 +206,9 @@ def apply(app: QApplication, z: float, name: str | None = None, backdrop: bool |
 
 def stylesheet() -> str:
     r = px(12)
-    # With the slideshow backdrop, pages are see-through and cards are frosted glass.
-    glass = BACKDROP
+    # Pages are see-through and cards frosted glass, over the slideshow or, without it, over
+    # Rinne's logo on the window background.
+    glass = True
     # Seasonal themes paint decorations on the window background, so pages let it show through.
     page_bg = "transparent" if glass or current == "halloween" else BG
     a = 0.80 if DARK else 0.86
