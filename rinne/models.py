@@ -250,6 +250,8 @@ class Settings:
     daily_reminder: bool = False
     notify_updates: bool = True  # a new Rinne release is out
     notify_goals: bool = True  # a new week starts; days still unfinished on Saturday evening
+    welcome_back: bool = True  # the "welcome back" look at today, once a day
+    last_welcome: str = ""  # ISO date it was last shown
     last_seen_version: str = ""  # the version whose "What's new" was last shown
     update_alerted: str = ""  # the newest release we already popped up about
     weekly_recap: bool = True  # Sunday evening summary of your week

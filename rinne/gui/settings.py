@@ -320,6 +320,11 @@ class SettingsPage(DataSections, AboutSection, QWidget):
 
     def _build_schedule(self, s: Settings) -> None:
         self._header("Schedule", "How much you watch each day and how finished shows are replaced.")
+        self._group("Welcome back")
+        self._switch("Welcome back screen",
+                     "The first time you open Rinne each day: a greeting, today's episodes, what airs today "
+                     "and your streak.", "welcome_back")
+
         self._group("Tags")
         self._switch("Show spoiler tags",
                      "Tags that give away the story (like a death or a twist) are blurred on a show's page "

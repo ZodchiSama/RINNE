@@ -81,6 +81,7 @@ def win(app, tmp_path, monkeypatch, request):
                         notify_premieres=False, weekly_recap=False, sync_mal=False, sync_anilist=False)
     state = State(library={a.mal_id: a for a in shows}, settings=settings)
     state.settings.ui_layout = "classic"  # most tests are about Classic's Your Week; Gallery's pick it
+    state.settings.welcome_back = False  # its own test turns it on
     state.onboarded = True
     catalog = getattr(request, "param", None)  # indirect parametrize: a language code, or a test catalog
     if isinstance(catalog, str):
@@ -808,3 +809,39 @@ def test_home_feed_shows_airing_news_and_next_season(win, app):
     assert "premieres in 10 days" in texts
     assert "Coming next season" in texts and "Winter 2027" in texts
     assert home_feed.until(datetime(2026, 1, 1, 12), datetime(2026, 1, 1, 11, 30)) == "in 30 min"
+
+
+def test_welcome_back_once_a_day(win, app):
+    from datetime import datetime
+    from rinne.gui import welcome_back
+    from PySide6.QtWidgets import QLabel
+    assert welcome_back.greeting(datetime(2026, 1, 1, 9), "Zodchi") == "Good morning, Zodchi"
+    assert welcome_back.greeting(datetime(2026, 1, 1, 20)) == "Good evening"
+    win.state.settings.welcome_back = True
+    w = welcome_back.show_if_due(win)
+    assert w is not None
+    texts = " ".join(l.text() for l in w.findChildren(QLabel))
+    assert "planned today" in texts or "watched everything" in texts or "Nothing planned" in texts
+    w.close_it()
+    assert welcome_back.show_if_due(win) is None  # once a day
+    win.state.settings.last_welcome = ""
+    win.state.settings.welcome_back = False
+    assert welcome_back.show_if_due(win) is None  # turned off
+
+
+def test_gallery_shows_overtime_and_ticks_it(win, app):
+    from datetime import datetime, timedelta
+    from rinne.gui.layouts import PosterTile
+    from rinne.models import ScheduleItem, WeekPlan
+    st = win.state
+    last = date.fromisoformat(st.week.week_start) - timedelta(days=7)
+    st.overtime = WeekPlan(last.isoformat(), [ScheduleItem(2, 1, 1), ScheduleItem(2, 2, 1, done=True)], calendar=True)
+    st.overtime_until = (datetime.now() + timedelta(hours=3)).isoformat(timespec="minutes")
+    win.set_layout("gallery")
+    app.processEvents()
+    page = win.week_host.views["gallery"]
+    tiles = [t for t in page.findChildren(PosterTile) if not t.isHidden() and t.toggle == win.toggle_overtime]
+    assert len(tiles) == 2
+    tile = next(t for t in tiles if not t.it.done)
+    tile.toggle(tile.idx)
+    assert st.day_log.get((last + timedelta(days=2)).isoformat()) == "saved"

@@ -195,6 +195,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._pull_timer = QTimer(self, interval=3 * 60 * 60 * 1000, timeout=self.pull_accounts)
         self._pull_timer.start()
         QTimer.singleShot(1200, self._maybe_whats_new)
+        from .welcome_back import show_if_due
+        QTimer.singleShot(700, lambda: show_if_due(self))
         QTimer.singleShot(5000, self.remind_expired)  # a sign-in that stopped working
         QTimer.singleShot(3000, self.refresh_installed_icons)
         QTimer.singleShot(4000, updates.cleanup_old_portable)

@@ -90,22 +90,6 @@ def _clickable_title(win: MainWindow, anime, name: str = "cardTitle", elide: boo
     return t
 
 
-def _overtime_note(win: MainWindow) -> QWidget | None:
-    days = scheduler.overtime_days(win.state)
-    if not days:
-        return None
-    frame, lay = card("card", 12, 6, horizontal=True)
-    frame.setStyleSheet(f"QFrame#card {{ border: 1px solid {theme.WARN}; }}")
-    lay.addWidget(label(_n("Overtime: {n} day of last week is still open until tonight.",
-                           "Overtime: {n} days of last week are still open until tonight.", len(days)),
-                        "body", wrap=True), 1)
-    b = QPushButton(_("Open in Classic"))
-    b.setObjectName("ghost")
-    b.clicked.connect(lambda: win.set_layout("classic"))
-    lay.addWidget(b)
-    return frame
-
-
 def _hero(win: MainWindow, w: _Week, poster: bool) -> QWidget:
     """Tonight's next episode, big."""
     nxt = w.next_up()
@@ -155,6 +139,13 @@ class _Page(QWidget):
         set_margins(self.body, page_margin())
         self.build(_Week(self.win))
         self.body.addStretch()
+        # Show the new sections now: Qt's own (queued) show is sometimes missed when a rebuild
+        # lands mid-startup, leaving the page blank until the next refresh (the "flicker").
+        for i in range(self.body.count()):
+            if (w := self.body.itemAt(i).widget()) is not None:
+                w.show()
+        self.body.activate()
+        self.area.widget().adjustSize()
         self.area.verticalScrollBar().setValue(scroll)
 
     def build(self, w: _Week) -> None:
@@ -171,12 +162,15 @@ class PosterTile(QWidget):
 
     RATIO = 1.42
 
-    def __init__(self, win: MainWindow, idx: int, it, anime):
+    def __init__(self, win: MainWindow, idx: int, it, anime, toggle=None):
         super().__init__()
         self.win, self.idx, self.it, self.a = win, idx, it, anime
+        self.toggle = toggle or win.toggle_item  # Overtime's tiles tick with toggle_overtime
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        pol = QSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        pol.setHeightForWidth(True)  # the height follows the column's width, decided by the layout
+        self.setSizePolicy(pol)
         self.setMinimumWidth(theme.px(90))
         self._hover = False
         self.setToolTip(f"{anime.name} — " + _("Episode {ep}").format(ep=it.episode))
@@ -187,11 +181,18 @@ class PosterTile(QWidget):
         if url == self.a.image_url:
             self.update()
 
-    def resizeEvent(self, e) -> None:
-        h = int(self.width() * self.RATIO)
-        if self.height() != h:
-            self.setFixedHeight(h)
-        super().resizeEvent(e)
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, w: int) -> int:
+        return int(w * self.RATIO)
+
+    def sizeHint(self):
+        w = max(self.width(), theme.px(150))
+        return QSize(w, self.heightForWidth(w))
+
+    def minimumSizeHint(self):
+        return QSize(theme.px(90), self.heightForWidth(theme.px(90)))
 
     def _tick_rect(self):
         from PySide6.QtCore import QRectF
@@ -208,7 +209,7 @@ class PosterTile(QWidget):
 
     def mousePressEvent(self, e) -> None:
         if self._tick_rect().adjusted(-6, -6, 6, 6).contains(e.position()):
-            self.win.toggle_item(self.idx)
+            self.toggle(self.idx)
         else:
             self.win.open_profile(self.a)
 
@@ -336,13 +337,33 @@ class GalleryWeek(_Page):
         self._tick.start()
 
     def _live(self) -> None:
-        if self.isVisible() and not self.area.verticalScrollBar().isSliderDown():
-            self.refresh()
+        """Every minute: rebuild only if something on the page would read differently."""
+        if not self.isVisible() or self.area.verticalScrollBar().isSliderDown():
+            return
+        sig = self._signature()
+        if sig != getattr(self, "_shown", None):
+            self.win.week_host.refresh()
+
+    def _signature(self) -> tuple:
+        from datetime import datetime
+        from . import home_feed
+        st, now = self.win.state, datetime.now()
+        times = []
+        for a in st.library.values():
+            if a.next_airing:
+                try:
+                    times.append(home_feed.until(datetime.fromisoformat(a.next_airing), now))
+                except ValueError:
+                    pass
+        ot = ""
+        if scheduler.overtime_days(st) and st.overtime_until:
+            ot = int((datetime.fromisoformat(st.overtime_until) - now).total_seconds() // 60)
+        return (now.date(), tuple(times), ot)
 
     def build(self, w: _Week) -> None:
         self.body.setSpacing(theme.px(14))
-        if (ot := _overtime_note(self.win)) is not None:
-            self.body.addWidget(ot)
+        if scheduler.overtime_days(w.state):
+            self.body.addWidget(self._overtime(w))
         self.body.addWidget(self._banner(w))
         grid = QGridLayout()
         grid.setHorizontalSpacing(theme.px(10))
@@ -384,6 +405,64 @@ class GalleryWeek(_Page):
         self.body.addWidget(holder)
         from . import home_feed
         home_feed.build(self.win, self.body)
+        self._shown = self._signature()
+
+    def _overtime(self, w: _Week) -> QWidget:
+        """Last week's unfinished days, still open: a column of posters per day, like the week."""
+        from datetime import datetime
+        st = w.state
+        ot = st.overtime
+        start = date.fromisoformat(ot.week_start)
+        frame, lay = card("card", 16, 10)
+        frame.setStyleSheet(f"QFrame#card {{ border: 2px solid {theme.WARN}; }}")
+        head = hbox(spacing=10)
+        head.addWidget(label(_("Overtime"), "h2"))
+        left = max(0, int((datetime.fromisoformat(st.overtime_until) - datetime.now()).total_seconds() // 60))
+        h, m = divmod(left, 60)
+        head.addWidget(badge(_("{h}h {m:02d}m left").format(h=h, m=m) if h
+                             else _n("{n} minute left", "{n} minutes left", m), "badgeAmber"))
+        done = sum(i.done for i in ot.items)
+        head.addWidget(badge(_n("{done} / {n} episode", "{done} / {n} episodes", len(ot.items), done=done), "badge"))
+        head.addStretch()
+        lay.addLayout(head)
+        lay.addWidget(label(_("Last week isn't finished, but you've earned extra time. Finish a day before the "
+                              "time runs out to save it."), "muted", wrap=True))
+        open_days = scheduler.overtime_days(st)
+        closed = sorted({i.day for i in ot.items} - set(open_days))
+        if closed:
+            chips = hbox(spacing=6)
+            for d in closed:
+                logged = st.day_log.get((start + timedelta(days=d)).isoformat())
+                tag, kind = {"saved": (_("Saved"), "badgeAmber"), "failed": (_("Failed"), "badgeRed")}.get(
+                    logged, (_("Complete"), "badgeGreen"))
+                chips.addWidget(badge(f"{strftime(start + timedelta(days=d), '%a')} · {tag}", kind))
+            chips.addStretch()
+            lay.addLayout(chips)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(theme.px(10))
+        grid.setVerticalSpacing(theme.px(8))
+        for n, d in enumerate(open_days):
+            entries = [(k, it) for k, it in enumerate(ot.items) if it.day == d]
+            hd = hbox(spacing=6)
+            hd.addWidget(label(strftime(start + timedelta(days=d), "%A"), "h2"))
+            hd.addWidget(label(f"{sum(i.done for _k, i in entries)}/{len(entries)}", "muted"))
+            hd.addStretch()
+            hw = QWidget()
+            hw.setLayout(hd)
+            grid.addWidget(hw, 0, n)
+            col = QWidget()
+            cl = vbox(col, theme.px(10))
+            for k, it in entries:
+                a = w.lib.get(it.mal_id)
+                if a is not None:
+                    cl.addWidget(PosterTile(self.win, k, it, a, toggle=self.win.toggle_overtime))
+            cl.addStretch()
+            col.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            grid.addWidget(col, 1, n, alignment=Qt.AlignTop)
+        for n in range(7):  # the same column width as the week below
+            grid.setColumnStretch(n, 1)
+        lay.addLayout(grid)
+        return frame
 
     def _banner(self, w: _Week) -> QWidget:
         nxt = w.next_up()
@@ -441,8 +520,13 @@ class WeekHost(QStackedWidget):
         return self.views.get(self.win.state.settings.ui_layout, self.views["gallery"])
 
     def refresh(self) -> None:
-        self.setCurrentWidget(self.current())
-        self.current().refresh()
+        # Rebuild out of sight and paint once: a page cleared and refilled in view flickers.
+        self.setUpdatesEnabled(False)
+        try:
+            self.setCurrentWidget(self.current())
+            self.current().refresh()
+        finally:
+            self.setUpdatesEnabled(True)
 
 
 def build_topbar(win: MainWindow) -> QFrame:
@@ -451,13 +535,24 @@ def build_topbar(win: MainWindow) -> QFrame:
     bar.setObjectName("sidebar")
     lay = hbox(bar, 6)
     lay.setContentsMargins(theme.px(20), theme.px(8), theme.px(20), theme.px(8))
-    from .. import DISPLAY_NAME
-    lay.addWidget(label(DISPLAY_NAME, "brand"))
+    from PySide6.QtWidgets import QLabel
+    from .. import DISPLAY_NAME, EXPERIMENTAL_BUILD, build_name
+    from .common import brand_pixmap
+    logo = QLabel()
+    logo.setPixmap(brand_pixmap("mark", theme.px(36), win))
+    lay.addWidget(logo)
+    names = vbox(spacing=0)
+    names.addWidget(label(DISPLAY_NAME, "brand"))
+    names.addWidget(label(f"<span style='color:{theme.WARN}; font-weight:700'>{build_name()}</span>"
+                          if EXPERIMENTAL_BUILD else build_name(), "brandSub", rich=True))
+    lay.addLayout(names)
     lay.addSpacing(theme.px(24))
     win.top_buttons = []
     for n, (text, icon_name) in enumerate(NAV):
         b = QPushButton(_(text))
         b.setObjectName("nav")
+        b.setIcon(icons.icon(icon_name))
+        b.setIconSize(QSize(theme.px(18), theme.px(18)))
         b.setCheckable(True)
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(lambda _c=False, n=n: win._nav_to(n))
@@ -477,6 +572,8 @@ def build_topbar(win: MainWindow) -> QFrame:
         lay.addWidget(chip)
     s = QPushButton(_("Settings"))
     s.setObjectName("nav")
+    s.setIcon(icons.icon("settings"))
+    s.setIconSize(QSize(theme.px(18), theme.px(18)))
     s.setCheckable(True)
     s.clicked.connect(lambda: win.open_settings())
     lay.addWidget(s)
