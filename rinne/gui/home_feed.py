@@ -44,10 +44,10 @@ def until(when: datetime, now: datetime) -> str:
 def _heading(text: str, sub: str = "") -> QWidget:
     w = QWidget()
     lay = hbox(w, 10)
-    lay.setContentsMargins(0, theme.px(10), 0, 0)
+    lay.setContentsMargins(0, 0, 0, 0)
     lay.addWidget(label(text, "h2"))
     if sub:
-        lay.addWidget(label(sub, "faint"), alignment=Qt.AlignBottom)
+        lay.addWidget(label(sub, "muted"), alignment=Qt.AlignBottom)
     lay.addStretch()
     return w
 
@@ -88,7 +88,7 @@ def _poster(win: MainWindow, a: Anime, top: str, bottom: str, kind: str = "badge
     lay.addWidget(cov)
     lay.addWidget(ElidedLabel(a.name, "cardTitle"))
     if bottom:
-        lay.addWidget(label(bottom, "faint"))
+        lay.addWidget(label(bottom, "muted", wrap=True))
     if action:
         b = QPushButton(action[0])
         b.setObjectName("ghost")
@@ -122,9 +122,8 @@ def airing_for_you(win: MainWindow, now: datetime) -> QWidget | None:
         bottom = (_("Episode {ep}").format(ep=a.next_episode) + (" · " + _("Finale") if final else "")
                   + " · " + strftime(when, "%a %H:%M"))
         mine = a.status == WATCHING
-        tiles.append(_poster(win, a, top, bottom, "badgeGreen" if when <= now else ("badge" if mine else "chipLabel")))
-    box = QWidget()
-    lay = vbox(box, 6)
+        tiles.append(_poster(win, a, top, bottom, "badgeGreen" if when <= now else "badge"))
+    box, lay = card("card", 18, 10)
     lay.addWidget(_heading(_("Airing for you"), _n("{n} episode in the next 7 days", "{n} episodes in the next 7 days", len(soon))))
     lay.addWidget(_strip(tiles, 290))
     return box
@@ -174,8 +173,7 @@ def list_news(win: MainWindow, today: date) -> QWidget | None:
     if not items:
         return None
     items.sort(key=lambda x: x[0])
-    box = QWidget()
-    lay = vbox(box, 8)
+    box, lay = card("card", 18, 10)
     lay.addWidget(_heading(_("From your list"), _("New seasons, premieres and finales")))
     grid = QWidget()
     from PySide6.QtWidgets import QGridLayout
@@ -187,7 +185,7 @@ def list_news(win: MainWindow, today: date) -> QWidget | None:
         g.addWidget(row, n // cols, n % cols)
     lay.addWidget(grid)
     if len(items) > 6:
-        lay.addWidget(label(_n("…and {n} more", "…and {n} more", len(items) - 6), "faint"))
+        lay.addWidget(label(_n("…and {n} more", "…and {n} more", len(items) - 6), "muted"))
     return box
 
 
@@ -200,7 +198,8 @@ def _date_text(iso: str) -> str:
 
 def _news_row(win: MainWindow, image: str, title: str, html: str,
               action: tuple[str, object] | None = None, anime: Anime | None = None) -> QWidget:
-    frame, lay = card("card", 12, 12, horizontal=True)
+    frame, lay = card("newsRow", 10, 12, horizontal=True)
+    frame.setStyleSheet(f"QFrame#newsRow {{ background: {theme.SURFACE_2}; border-radius: {theme.px(12)}px; }}")
     cov = Cover(image, title, 54, 76, 8)
     if anime is not None:
         cov.setCursor(Qt.PointingHandCursor)
@@ -229,11 +228,10 @@ def next_season(win: MainWindow) -> QWidget | None:
             top, kind, action = _("On your list"), "badgeGreen", None
             a = mine
         else:
-            top, kind = (f"★ {a.mean_score:.1f}" if a.mean_score else _("New")), "chipLabel"
+            top, kind = (f"★ {a.mean_score:.1f}" if a.mean_score else _("New")), "badge"
             action = (_("+ Plan to Watch"), lambda _c=False, a=a: win.add_recommended(a))
         tiles.append(_poster(win, a, top, when, kind, action))
-    box = QWidget()
-    lay = vbox(box, 6)
+    box, lay = card("card", 18, 10)
     lay.addWidget(_heading(_("Coming next season"),
                            _("{season} {year} · most anticipated on AniList").format(
                                season=_(SEASON_NAMES.get(season, season)), year=year)))

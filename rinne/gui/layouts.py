@@ -355,7 +355,7 @@ class GalleryWeek(_Page):
             if d == w.now:
                 day.setStyleSheet(f"color: {theme.ACCENT};")
             hl.addWidget(day)
-            hl.addWidget(label(str(w.on(d).day), "faint"), alignment=Qt.AlignBottom)
+            hl.addWidget(label(str(w.on(d).day), "muted"), alignment=Qt.AlignBottom)
             hl.addStretch()
             if status == "done":
                 hl.addWidget(label("✓", "badgeGreen"))
@@ -364,7 +364,7 @@ class GalleryWeek(_Page):
             entries = w.day(d)
             if entries:
                 done = sum(i.done for _n, i in entries)
-                hl.addWidget(label(f"{done}/{len(entries)}", "faint"))
+                hl.addWidget(label(f"{done}/{len(entries)}", "muted"))
             grid.addWidget(head, 0, d)
             col = QWidget()
             cl = vbox(col, theme.px(10))
@@ -374,13 +374,13 @@ class GalleryWeek(_Page):
                     cl.addWidget(PosterTile(self.win, idx, it, a))
             if not entries:
                 off = w.state.settings.day_amount(w.on(d).weekday()) == 0
-                cl.addWidget(label(_("Day off") if off else "—", "faint"), alignment=Qt.AlignHCenter)
+                cl.addWidget(label(_("Day off") if off else "—", "muted"), alignment=Qt.AlignHCenter)
             cl.addStretch()
             col.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             grid.addWidget(col, 1, d, alignment=Qt.AlignTop)
             grid.setColumnStretch(d, 1)
-        holder = QWidget()
-        holder.setLayout(grid)
+        holder, hl = card("card", 16, 0)
+        hl.addLayout(grid)
         self.body.addWidget(holder)
         from . import home_feed
         home_feed.build(self.win, self.body)
@@ -400,7 +400,7 @@ class GalleryWeek(_Page):
         lay.addWidget(Cover(a.image_url, a.name, 118, 168, 10), alignment=Qt.AlignVCenter)
         col = vbox(spacing=4)
         col.addStretch()
-        col.addWidget(label(_("Up next tonight"), "faint"))
+        col.addWidget(label(_("Up next tonight"), "muted"))
         title = _clickable_title(self.win, a, "h1", elide=True)
         col.addWidget(title)
         total = f" / {a.episodes_total}" if a.episodes_total else ""
