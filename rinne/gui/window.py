@@ -106,16 +106,23 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.sidebar.setObjectName("sidebar")
         self.root.addWidget(self.sidebar)
         self.stack = QStackedWidget()
+        # Experimental layouts (gui/layouts.py): an icon rail and a top bar, shown instead of the sidebar.
+        from .layouts import WeekHost, build_rail, build_topbar
+        self.rail = build_rail(self)
+        self.root.addWidget(self.rail)
         self.root.addWidget(self.stack, 1)
+        self.topbar = build_topbar(self)
+        main_col.insertWidget(0, self.topbar)
 
         self.week_page = WeekPage(self)
+        self.week_host = WeekHost(self, self.week_page)
         self.next_page = UpNextPage(self)
         self.lib_page = LibraryPage(self)
         self.profile_page = ProfilePage(self)
         self.settings_page = SettingsPage(self)
         self.stats_page = StatsPage(self)
         # Indexes 0–3 match the navigation buttons (Your Week, Up Next, Library, Stats).
-        self.pages = [self.week_page, self.next_page, self.lib_page, self.stats_page,
+        self.pages = [self.week_host, self.next_page, self.lib_page, self.stats_page,
                       self.profile_page, self.settings_page]
         for p in self.pages:
             self.stack.addWidget(p)
@@ -172,6 +179,14 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.refresh()
         self.backdrop.set_enabled(self.state.settings.backdrop)
         self.toast = Toast(self.centralWidget())
+        from .layouts import layout_name
+        self.layout_btn = QPushButton()
+        self.layout_btn.setObjectName("ghost")
+        self.layout_btn.setCursor(Qt.PointingHandCursor)
+        self.layout_btn.setToolTip(_("Try another layout (Ctrl+L)"))
+        self.layout_btn.clicked.connect(self.next_layout)
+        self.statusBar().addPermanentWidget(self.layout_btn)
+        self._apply_layout_chrome()
         QTimer.singleShot(300, self._startup_enrich)
         QTimer.singleShot(5000, self._auto_update_check)
         QTimer.singleShot(8000, self.check_announcements)
@@ -346,6 +361,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         old.hide()  # deletion is deferred; don't let it show through a translucent sidebar
         old.deleteLater()
         self._build_sidebar()
+        self._apply_layout_chrome()
         if self.nav.button(current) is not None:
             self.nav.button(current).setChecked(True)
         else:  # on the profile page, which has no nav button
@@ -426,11 +442,41 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             self.bnav.append(b)
 
     def _sync_bottom_bar(self) -> None:
-        if not hasattr(self, "bnav"):
-            return
         current = self.stack.currentIndex()
-        for n, b in enumerate(self.bnav):
-            b.setChecked(n == current if n < 4 else self.stack.currentWidget() is self.settings_page)
+        on_settings = self.stack.currentWidget() is self.settings_page
+        for buttons in (getattr(self, "bnav", []), getattr(self, "rail_buttons", []), getattr(self, "top_buttons", [])):
+            for n, b in enumerate(buttons):
+                b.setChecked(n == current if n < 4 else on_settings)
+
+    # ------------------------------------------------------------------ experimental layouts
+
+    def _apply_layout_chrome(self) -> None:
+        """Show the navigation of the current layout (the phone layout always uses the bottom bar)."""
+        key = self.state.settings.ui_layout
+        compact = bool(self._compact)
+        self.sidebar.setVisible(not compact and key == "classic")
+        self.rail.setVisible(not compact and key == "timeline")
+        self.topbar.setVisible(not compact and key == "poster")
+        self.bottom_bar.setVisible(compact or key == "agenda")
+        if hasattr(self, "layout_btn"):
+            from .layouts import layout_name
+            self.layout_btn.setText(_("Layout: {name}  ▸").format(name=layout_name(key)))
+        self._sync_bottom_bar()
+
+    def set_layout(self, key: str) -> None:
+        self.state.settings.ui_layout = key
+        self.save()
+        self._apply_layout_chrome()
+        self._nav_to(0)
+        self.week_host.refresh()
+        from .layouts import layout_name
+        self.statusBar().showMessage(_("Layout: {name}").format(name=layout_name(key)), 3000)
+
+    def next_layout(self) -> None:
+        from .layouts import LAYOUTS
+        keys = [k for k, _n in LAYOUTS]
+        cur = self.state.settings.ui_layout
+        self.set_layout(keys[(keys.index(cur) + 1) % len(keys)] if cur in keys else keys[0])
 
     def _apply_compact(self) -> None:
         """Switch between the desktop layout and the phone layout."""
@@ -439,8 +485,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             return
         self._compact = compact
         theme.COMPACT = compact
-        self.sidebar.setVisible(not compact)
-        self.bottom_bar.setVisible(compact)
+        self._apply_layout_chrome()
         self.statusBar().setVisible(not compact and self.shell.currentWidget() is self.main_view)
         self._sync_bottom_bar()
         if compact:
@@ -530,8 +575,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
                 self._update_backdrop()
                 if self.stack.currentWidget() is self.profile_page:
                     self.profile_page.refresh()
-                elif self.stack.currentWidget() is self.week_page:
-                    self.week_page.refresh()  # episode titles and thumbnails
+                elif self.stack.currentWidget() is self.week_host:
+                    self.week_host.refresh()  # episode titles and thumbnails
 
         self._run(artwork.fetch_many, (todo,), done, with_progress=False, exclusive=False,
                   on_error=lambda _msg: None)
@@ -556,6 +601,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             (("Ctrl+2",), lambda: self._nav_to(1)),
             (("Ctrl+3",), lambda: self._nav_to(2)),
             (("Ctrl+4",), lambda: self._nav_to(3)),
+            (("Ctrl+L",), self.next_layout),
         ]:
             seen = set()
             for k in keys:

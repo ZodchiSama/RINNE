@@ -759,3 +759,27 @@ def test_days_of_two_or_more_episodes_number_their_slots(win, app):
     texts = [w.text() for w in win.week_page.findChildren(QLabel)]
     assert "Slot 1" in texts and "Slot 3" in texts
     assert len([f for f in win.week_page.findChildren(QFrame) if f.objectName() == "openSlot"]) >= 2
+
+
+def test_layouts_switch_and_tick(win, app):
+    """Experimental layouts: each has its own navigation and Your Week, and ticks like Classic."""
+    from rinne.gui.layouts import LAYOUTS
+    for key, _name in LAYOUTS:
+        win.set_layout(key)
+        app.processEvents()
+        assert win.state.settings.ui_layout == key
+        assert win.week_host.currentWidget() is win.week_host.views[key]
+        assert win.sidebar.isVisibleTo(win) == (key == "classic")
+        assert win.rail.isVisibleTo(win) == (key == "timeline")
+        assert win.topbar.isVisibleTo(win) == (key == "poster")
+    win.next_layout()
+    assert win.state.settings.ui_layout == "classic"
+    win.set_layout("agenda")
+    nxt = win.next_up()
+    if nxt:
+        page = win.week_host.views["agenda"]
+        from PySide6.QtWidgets import QPushButton
+        ticks = [b for b in page.findChildren(QPushButton) if b.objectName() == "layoutTick" and not b.isHidden()]
+        ticks[0].click()
+        assert win.next_up() != nxt
+    win.set_layout("classic")
