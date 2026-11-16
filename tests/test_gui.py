@@ -845,3 +845,16 @@ def test_gallery_shows_overtime_and_ticks_it(win, app):
     tile = next(t for t in tiles if not t.it.done)
     tile.toggle(tile.idx)
     assert st.day_log.get((last + timedelta(days=2)).isoformat()) == "saved"
+
+
+def test_up_next_in_gallery(win, app):
+    from PySide6.QtWidgets import QLabel
+    win.discoveries = []
+    win.set_layout("gallery")
+    win._nav_to(1)
+    win.next_page.refresh()
+    app.processEvents()
+    texts = [l.text() for l in win.next_page.findChildren(QLabel) if not l.isHidden()]
+    assert "When a show finishes" in texts and "Your Plan to Watch, in order" in texts
+    win.open_profile(win.state.library[1])
+    assert not any(b.isChecked() for b in win.top_buttons)  # no tab lit on a show's page

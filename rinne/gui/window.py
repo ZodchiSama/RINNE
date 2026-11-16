@@ -395,20 +395,22 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             if p is skip:
                 continue
             if i == current:
-                p.refresh()
+                with self.building():
+                    p.refresh()
             else:
                 self._stale.add(i)
 
     def _page_shown(self, n: int) -> None:
         if n in self._stale:
             self._stale.discard(n)
-            self.pages[n].refresh()
+            with self.building():
+                self.pages[n].refresh()
 
     def open_profile(self, anime: Anime) -> None:
         if self.stack.currentWidget() is not self.profile_page:
             self._back_to = self.stack.currentIndex()
-        self._clear_nav()
         self.stack.setCurrentWidget(self.profile_page)
+        self._clear_nav()  # after switching, so the top bar and bottom bar see the new page
         self.profile_page.show_anime(anime)
 
     def _clear_nav(self) -> None:
@@ -479,7 +481,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.save()
         self._apply_layout_chrome()
         self._nav_to(0)
-        self.week_host.refresh()
+        self.week_host.refresh(now=True)
         from .layouts import layout_name
         self.statusBar().showMessage(_("Layout: {name}").format(name=layout_name(key)), 3000)
 
@@ -644,6 +646,21 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
 
     def _nav_to(self, n: int) -> None:
         self._go(n)
+
+    def building(self):
+        """While a page builds (thousands of widgets, each with a stream of events), take the
+        Ctrl+scroll zoom filter off the application: every event through it is a call into Python."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def ctx():
+            app = QApplication.instance()
+            app.removeEventFilter(self)
+            try:
+                yield
+            finally:
+                app.installEventFilter(self)
+        return ctx()
 
     def eventFilter(self, obj, event) -> bool:
         if event.type() == QEvent.Wheel and event.modifiers() & Qt.ControlModifier:

@@ -336,6 +336,33 @@ class GalleryWeek(_Page):
         self._tick = QTimer(self, interval=60 * 1000, timeout=self._live)
         self._tick.start()
 
+    def content_key(self) -> tuple:
+        """Everything the page shows, cheaply: rebuilding (about a second) is skipped when it's the
+        same, e.g. after a sync or a metadata refresh that changed nothing on this page."""
+        from .. import models
+        st = self.win.state
+        lib = st.library
+        shown = {i.mal_id for p in (st.week, st.overtime) if p for i in p.items}
+
+        def plan(p):
+            return (p.week_start, tuple((i.day, i.mal_id, i.episode, i.done) for i in p.items)) if p else None
+        return (self._signature(), plan(st.week), plan(st.overtime), st.overtime_until,
+                tuple(sorted(st.day_log.items()))[-14:], models.title_language, theme.current,
+                tuple((m, lib[m].name, lib[m].image_url, lib[m].banner_url, lib[m].episodes_watched,
+                       lib[m].episodes_total, lib[m].next_airing) for m in sorted(shown) if m in lib),
+                tuple(r["mal_id"] for r in getattr(self.win, "announcements", None) or []),
+                tuple(a.mal_id for a in (getattr(self.win, "season_preview", None) or (0, 0, []))[2]),
+                tuple(sorted((m, a.status) for m, a in lib.items() if a.status == "plan_to_watch"
+                             and a.airing_status == models.NOT_YET_AIRED)),
+                theme.COMPACT, self.width() // 50)
+
+    def refresh(self) -> None:
+        key = self.content_key()
+        if key == getattr(self, "_built_key", None) and self.body.count():
+            return
+        super().refresh()
+        self._built_key = key
+
     def _live(self) -> None:
         """Every minute: rebuild only if something on the page would read differently."""
         if not self.isVisible() or self.area.verticalScrollBar().isSliderDown():
@@ -519,12 +546,24 @@ class WeekHost(QStackedWidget):
             return self.views["classic"]  # a phone-narrow window: Gallery's seven columns don't fit
         return self.views.get(self.win.state.settings.ui_layout, self.views["gallery"])
 
-    def refresh(self) -> None:
+    def refresh(self, now: bool = False) -> None:
+        """Gallery takes about a second to build; at startup half a dozen background jobs finish
+        within moments of each other, and rebuilding it for each froze the window for seconds.
+        So Gallery waits a moment and rebuilds once for all of them (`now` skips the wait)."""
+        if not now and self.current() is self.views["gallery"] and self.currentWidget() is self.views["gallery"]:
+            if not hasattr(self, "_soon"):
+                from PySide6.QtCore import QTimer
+                self._soon = QTimer(self, singleShot=True, interval=250, timeout=lambda: self.refresh(now=True))
+            self._soon.start()
+            return
+        if hasattr(self, "_soon"):
+            self._soon.stop()
         # Rebuild out of sight and paint once: a page cleared and refilled in view flickers.
         self.setUpdatesEnabled(False)
         try:
-            self.setCurrentWidget(self.current())
-            self.current().refresh()
+            with self.win.building():
+                self.setCurrentWidget(self.current())
+                self.current().refresh()
         finally:
             self.setUpdatesEnabled(True)
 
