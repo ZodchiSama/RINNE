@@ -106,10 +106,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.sidebar.setObjectName("sidebar")
         self.root.addWidget(self.sidebar)
         self.stack = QStackedWidget()
-        # Experimental layouts (gui/layouts.py): an icon rail and a top bar, shown instead of the sidebar.
-        from .layouts import WeekHost, build_rail, build_topbar
-        self.rail = build_rail(self)
-        self.root.addWidget(self.rail)
+        # Experimental layouts (gui/layouts.py): Gallery's top bar, shown instead of the sidebar.
+        from .layouts import WeekHost, build_topbar
         self.root.addWidget(self.stack, 1)
         self.topbar = build_topbar(self)
         main_col.insertWidget(0, self.topbar)
@@ -444,7 +442,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def _sync_bottom_bar(self) -> None:
         current = self.stack.currentIndex()
         on_settings = self.stack.currentWidget() is self.settings_page
-        for buttons in (getattr(self, "bnav", []), getattr(self, "rail_buttons", []), getattr(self, "top_buttons", [])):
+        for buttons in (getattr(self, "bnav", []), getattr(self, "top_buttons", [])):
             for n, b in enumerate(buttons):
                 b.setChecked(n == current if n < 4 else on_settings)
 
@@ -454,17 +452,25 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         """Show the navigation of the current layout (the phone layout always uses the bottom bar)."""
         from .layouts import LAYOUTS
         if self.state.settings.ui_layout not in dict(LAYOUTS):
-            self.state.settings.ui_layout = "classic"  # a layout that's since been retired
+            self.state.settings.ui_layout = "gallery"  # a layout that's since been retired
         key = self.state.settings.ui_layout
         compact = bool(self._compact)
         self.sidebar.setVisible(not compact and key == "classic")
-        self.rail.setVisible(not compact and key == "timeline")
         self.topbar.setVisible(not compact and key == "gallery")
         self.bottom_bar.setVisible(compact)
+        self._sync_chips()
         if hasattr(self, "layout_btn"):
             from .layouts import layout_name
             self.layout_btn.setText(_("Layout: {name}  ▸").format(name=layout_name(key)))
         self._sync_bottom_bar()
+
+    def _sync_chips(self) -> None:
+        """The top bar's offline and update chips mirror the sidebar's."""
+        if not hasattr(self, "top_offline"):
+            return
+        self.top_offline.setVisible(bool(getattr(self, "offline", False)))
+        self.top_update.setVisible(bool(getattr(self, "update_info", None)))
+        self.top_update.setText(self.update_btn.text())
 
     def set_layout(self, key: str) -> None:
         self.state.settings.ui_layout = key
@@ -474,6 +480,26 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.week_host.refresh()
         from .layouts import layout_name
         self.statusBar().showMessage(_("Layout: {name}").format(name=layout_name(key)), 3000)
+
+    def fetch_season_preview(self) -> None:
+        """Next season's most anticipated anime for the home page (AniList, cached a day)."""
+        if getattr(self, "_season_busy", False):
+            return
+        self._season_busy = True
+
+        def done(result) -> None:
+            self._season_busy = False
+            self.season_preview = result
+            if self.stack.currentWidget() is self.week_host:
+                self.week_host.refresh()
+
+        def failed(msg: str) -> None:
+            self._season_busy = False
+            self.season_preview = ()  # nothing to show; tried again next start
+            log.info("Next season's anime: %s", msg)
+
+        from .. import anilist
+        self._run(anilist.upcoming_season, (), done, with_progress=False, exclusive=False, on_error=failed)
 
     def next_layout(self) -> None:
         from .layouts import LAYOUTS

@@ -80,6 +80,7 @@ def win(app, tmp_path, monkeypatch, request):
                         last_seen_version=__version__,
                         notify_premieres=False, weekly_recap=False, sync_mal=False, sync_anilist=False)
     state = State(library={a.mal_id: a for a in shows}, settings=settings)
+    state.settings.ui_layout = "classic"  # most tests are about Classic's Your Week; Gallery's pick it
     state.onboarded = True
     catalog = getattr(request, "param", None)  # indirect parametrize: a language code, or a test catalog
     if isinstance(catalog, str):
@@ -770,11 +771,9 @@ def test_layouts_switch_and_tick(win, app):
         assert win.state.settings.ui_layout == key
         assert win.week_host.currentWidget() is win.week_host.views[key]
         assert win.sidebar.isVisibleTo(win) == (key == "classic")
-        assert win.rail.isVisibleTo(win) == (key == "timeline")
         assert win.topbar.isVisibleTo(win) == (key == "gallery")
     win.next_layout()
-    assert win.state.settings.ui_layout == "classic"
-    win.set_layout("gallery")
+    assert win.state.settings.ui_layout == "gallery"  # wraps round
     nxt = win.next_up()
     if nxt:
         from rinne.gui.layouts import PosterTile
@@ -783,3 +782,29 @@ def test_layouts_switch_and_tick(win, app):
         tile.win.toggle_item(tile.idx)
         assert win.next_up() != nxt
     win.set_layout("classic")
+
+
+def test_home_feed_shows_airing_news_and_next_season(win, app):
+    """Gallery (the home page) lists what airs for you this week, news from your list, and next
+    season's anime from AniList."""
+    from datetime import datetime, timedelta
+    from rinne.gui import home_feed
+    from rinne.models import NOT_YET_AIRED
+    from PySide6.QtWidgets import QLabel
+    st = win.state
+    soon = (datetime.now() + timedelta(hours=5)).replace(microsecond=0)
+    frieren = st.library[1]
+    frieren.next_airing, frieren.next_episode = soon.isoformat(timespec="minutes"), frieren.episodes_total
+    later = show(77, "Big Sequel", status="plan_to_watch", airing_status=NOT_YET_AIRED,
+                 aired_from=(date.today() + timedelta(days=10)).isoformat())
+    st.library[77] = later
+    win.season_preview = ("WINTER", 2027, [show(88, "Next Big Thing", status="plan_to_watch")])
+    assert Settings().ui_layout == "gallery"  # the default
+    win.set_layout("gallery")
+    app.processEvents()
+    texts = " | ".join(l.text() for l in win.week_host.views["gallery"].findChildren(QLabel) if not l.isHidden())
+    assert "Airing for you" in texts and ("in 4 hours" in texts or "in 5 hours" in texts)
+    assert "The finale of <b>Frieren</b>" in texts
+    assert "premieres in 10 days" in texts
+    assert "Coming next season" in texts and "Winter 2027" in texts
+    assert home_feed.until(datetime(2026, 1, 1, 12), datetime(2026, 1, 1, 11, 30)) == "in 30 min"

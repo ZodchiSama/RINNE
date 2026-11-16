@@ -2,7 +2,6 @@
 
 Each layout has its own navigation and its own Your Week page; the other pages are shared:
   classic   the sidebar and the day-by-day agenda (Rinne as it is)
-  timeline  an icon rail; tonight's episode as a hero; the week as seven columns of slots
   gallery   a top bar; tonight as a wide banner, the week as seven columns of big posters
 """
 
@@ -25,7 +24,7 @@ from .images import Cover
 if TYPE_CHECKING:
     from .window import MainWindow
 
-LAYOUTS = [("classic", N_("Classic")), ("timeline", N_("Timeline")), ("gallery", N_("Gallery"))]
+LAYOUTS = [("gallery", N_("Gallery")), ("classic", N_("Classic"))]
 NAV = [(N_("Your Week"), "week"), (N_("Up Next"), "next"), (N_("Library"), "library"), (N_("Stats"), "stats")]
 
 
@@ -160,73 +159,6 @@ class _Page(QWidget):
 
     def build(self, w: _Week) -> None:
         raise NotImplementedError
-
-
-# =========================================================================== Timeline
-
-
-class TimelineWeek(_Page):
-    def build(self, w: _Week) -> None:
-        head = hbox()
-        head.addWidget(label(_("This week"), "h1"))
-        head.addWidget(label(f"{strftime(w.start, '%d %b')} – {strftime(w.on(6), '%d %b')}", "muted"),
-                       alignment=Qt.AlignBottom)
-        head.addStretch()
-        done = sum(i.done for i in w.items)
-        head.addWidget(label(_("{done} / {n} watched").format(done=done, n=len(w.items)), "muted"))
-        self.body.addLayout(head)
-        if (ot := _overtime_note(self.win)) is not None:
-            self.body.addWidget(ot)
-        self.body.addWidget(_hero(self.win, w, poster=False))
-        grid = QGridLayout()
-        grid.setSpacing(theme.px(8))
-        for d in range(7):
-            col = QFrame()
-            col.setObjectName("card")
-            status = w.status(d)
-            edge = {"done": theme.SUCCESS, "failed": theme.DANGER}.get(status, theme.ACCENT if d == w.now else "")
-            if edge:
-                col.setStyleSheet(f"QFrame#card {{ border: 2px solid {edge}; }}")
-            if d < w.now and status != "done":
-                col.setStyleSheet(col.styleSheet() + "QFrame#card { background: transparent; }")
-            cl = vbox(col, 6, 8)
-            top = hbox(spacing=4)
-            top.addWidget(label(strftime(w.on(d), "%a"), "settingTitle"))
-            top.addStretch()
-            top.addWidget(label(str(w.on(d).day), "faint"))
-            cl.addLayout(top)
-            if status == "done":
-                cl.addWidget(badge(_("Complete"), "badgeGreen"))
-            elif status == "failed":
-                cl.addWidget(badge(_("Failed"), "badgeRed"))
-            elif d == w.now:
-                cl.addWidget(badge(_("Today")))
-            for idx, it in w.day(d):
-                a = w.lib.get(it.mal_id)
-                if a is None:
-                    continue
-                tile = QFrame()
-                tl = vbox(tile, 4)
-                tl.addWidget(Cover(a.image_url, a.name, 96, 54, 6), alignment=Qt.AlignHCenter)
-                t = _clickable_title(self.win, a, "small")
-                tl.addWidget(t)
-                r = hbox(spacing=4)
-                r.addWidget(label(_("Ep {ep}").format(ep=it.episode), "faint"))
-                r.addStretch()
-                r.addWidget(tick_button(self.win, idx, it.done))
-                tl.addLayout(r)
-                if it.done:
-                    tile.setStyleSheet("QFrame { background: transparent; }")
-                cl.addWidget(tile)
-            if not w.day(d):
-                cl.addWidget(label(_("Day off") if w.state.settings.day_amount(w.on(d).weekday()) == 0 else "—", "faint"))
-            cl.addStretch()
-            col.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            grid.addWidget(col, 0, d)
-            grid.setColumnStretch(d, 1)
-        holder = QWidget()
-        holder.setLayout(grid)
-        self.body.addWidget(holder)
 
 
 # =========================================================================== Gallery
@@ -394,7 +326,18 @@ class Banner(QFrame):
 
 
 class GalleryWeek(_Page):
-    """Big art, no gaps: tonight as a banner, then the whole week as seven columns of posters."""
+    """The home page. Big art, no gaps: tonight as a banner, the whole week as seven columns of
+    posters, then the feed (gui/home_feed.py). Refreshes itself every minute while it's open."""
+
+    def __init__(self, win: MainWindow):
+        super().__init__(win)
+        from PySide6.QtCore import QTimer
+        self._tick = QTimer(self, interval=60 * 1000, timeout=self._live)
+        self._tick.start()
+
+    def _live(self) -> None:
+        if self.isVisible() and not self.area.verticalScrollBar().isSliderDown():
+            self.refresh()
 
     def build(self, w: _Week) -> None:
         self.body.setSpacing(theme.px(14))
@@ -439,6 +382,8 @@ class GalleryWeek(_Page):
         holder = QWidget()
         holder.setLayout(grid)
         self.body.addWidget(holder)
+        from . import home_feed
+        home_feed.build(self.win, self.body)
 
     def _banner(self, w: _Week) -> QWidget:
         nxt = w.next_up()
@@ -486,39 +431,18 @@ class WeekHost(QStackedWidget):
     def __init__(self, win: MainWindow, classic: QWidget):
         super().__init__()
         self.win = win
-        self.views = {"classic": classic, "timeline": TimelineWeek(win), "gallery": GalleryWeek(win)}
+        self.views = {"classic": classic, "gallery": GalleryWeek(win)}
         for v in self.views.values():
             self.addWidget(v)
 
     def current(self) -> QWidget:
-        return self.views.get(self.win.state.settings.ui_layout, self.views["classic"])
+        if theme.COMPACT:
+            return self.views["classic"]  # a phone-narrow window: Gallery's seven columns don't fit
+        return self.views.get(self.win.state.settings.ui_layout, self.views["gallery"])
 
     def refresh(self) -> None:
         self.setCurrentWidget(self.current())
         self.current().refresh()
-
-
-def build_rail(win: MainWindow) -> QFrame:
-    """Timeline: icons only, down the left edge."""
-    rail = QFrame()
-    rail.setObjectName("sidebar")
-    rail.setFixedWidth(theme.px(64))
-    lay = vbox(rail, 6, 10)
-    win.rail_buttons = []
-    for n, (text, icon_name) in enumerate(NAV + [(N_("Settings"), "settings")]):
-        if n == len(NAV):
-            lay.addStretch()
-        b = QToolButton()
-        b.setObjectName("bnav")
-        b.setIcon(icons.icon(icon_name))
-        b.setIconSize(QSize(theme.px(22), theme.px(22)))
-        b.setToolTip(_(text))
-        b.setCheckable(True)
-        b.setFixedSize(theme.px(44), theme.px(44))
-        b.clicked.connect(lambda _c=False, n=n: win.open_settings() if n == len(NAV) else win._nav_to(n))
-        lay.addWidget(b, alignment=Qt.AlignHCenter)
-        win.rail_buttons.append(b)
-    return rail
 
 
 def build_topbar(win: MainWindow) -> QFrame:
@@ -540,6 +464,17 @@ def build_topbar(win: MainWindow) -> QFrame:
         lay.addWidget(b)
         win.top_buttons.append(b)
     lay.addStretch()
+    # The sidebar's status chips, for when it's hidden (kept in step by MainWindow._sync_chips).
+    win.top_offline = QPushButton(_("Offline · showing saved data"))
+    win.top_offline.setObjectName("offlineChip")
+    win.top_offline.clicked.connect(win.check_online)
+    win.top_update = QPushButton()
+    win.top_update.setObjectName("updateChip")
+    win.top_update.clicked.connect(win.install_update)
+    for chip in (win.top_offline, win.top_update):
+        chip.setCursor(Qt.PointingHandCursor)
+        chip.hide()
+        lay.addWidget(chip)
     s = QPushButton(_("Settings"))
     s.setObjectName("nav")
     s.setCheckable(True)

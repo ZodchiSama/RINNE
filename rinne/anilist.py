@@ -416,3 +416,36 @@ def profile(mal_id: int) -> dict:
     if data:
         _write_cache("anilist_profile", mal_id, data)
     return data
+
+
+# --------------------------------------------------------------------------- next season
+
+SEASON_QUERY = """query ($season: MediaSeason, $year: Int) {
+  Page(perPage: 18) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC,
+    format_in: [TV, ONA, MOVIE], isAdult: false) { %s popularity } } }""" % MEDIA_FIELDS
+_SEASONS = ["WINTER", "SPRING", "SUMMER", "FALL"]
+
+
+def next_season(today: date | None = None) -> tuple[str, int]:
+    """The anime season after the one airing now: ("WINTER", 2027) in November 2026."""
+    today = today or date.today()
+    n = (today.month - 1) // 3 + 1
+    return (_SEASONS[n], today.year) if n < 4 else (_SEASONS[0], today.year + 1)
+
+
+def upcoming_season(today: date | None = None) -> tuple[str, int, list[Anime]]:
+    """Next season's most anticipated anime (most popular on AniList first); cached for a day."""
+    season, year = next_season(today)
+    key = year * 10 + _SEASONS.index(season)
+    data = _read_cache("season", key, 1)
+    if data is None:
+        data = query(SEASON_QUERY, {"season": season, "year": year})
+        _write_cache("season", key, data)
+    out = []
+    for m in (data.get("Page") or {}).get("media", []):
+        if not m.get("idMal"):
+            continue
+        a = Anime(mal_id=m["idMal"], title=(m.get("title") or {}).get("romaji") or "")
+        apply_media(a, m)
+        out.append(a)
+    return season, year, out

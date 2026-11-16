@@ -71,6 +71,7 @@ class ServicesMixin:
             if info:
                 self.update_btn.setText(_("⬆  Update to {version}").format(version=info['version']))
                 self.update_btn.setToolTip(_("Open the download page"))
+            self._sync_chips()
 
     def open_update_page(self) -> None:
         info = getattr(self, "update_info", None)
@@ -335,6 +336,7 @@ class ServicesMixin:
             was_offline, self.offline = self.offline, not ok
             if hasattr(self, "offline_btn"):
                 self.offline_btn.setVisible(self.offline)
+                self._sync_chips()
             if self.offline and not was_offline:
                 log.info("Offline")
                 self.toast.show_message(_("You're offline. Rinne shows your saved data and catches up "
