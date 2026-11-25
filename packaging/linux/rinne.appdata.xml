@@ -76,6 +76,23 @@
     <keyword>watchlist</keyword>
   </keywords>
   <releases>
+    <release version="1.1.8" date="2026-11-30">
+      <description>
+        <ul>
+          <li>Your week follows what you actually watch: shows you've been watching most come up more often, and a show gets a day off after each day on, so the same show every day doesn't turn into homework</li>
+          <li>Catching up on an airing show only kicks in for shows you're actually watching</li>
+          <li>Pausing a show now hands its unwatched spots on days you haven't finished to another show, so those days can still be completed</li>
+          <li>Days with two or more episodes number their slots, and show the slots with nothing planned in them yet</li>
+          <li>Every AniList tag on a show's page. Tags that give the story away are blurred until you click them (or turn on “Show spoiler tags” in Appearance)</li>
+          <li>Search your Library by genre and tag as well as by title</li>
+          <li>Typing in Japanese, Chinese or Korean with fcitx5 works on Linux</li>
+          <li>A slow or unresponsive Discord no longer freezes Rinne for a few seconds</li>
+          <li>Episodes from Overtime you didn't get to are planned again in the new week</li>
+          <li>The Halloween theme ends at midnight on November 1 and is only offered in October</li>
+          <li>Counts read properly: “1 episode”, not “1 episodes”</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.7" date="2026-10-26">
       <description>
         <ul>

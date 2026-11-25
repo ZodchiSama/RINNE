@@ -1,6 +1,6 @@
 """Rinne — a weekly anime planner for your MyAnimeList, AniList or Shikimori list, that follows each series."""
 
-__version__ = "1.1.7"
+__version__ = "1.1.8"
 # 0 for releases. The experimental branch sets a build number, shown as "Experimental Build
 # v<version>.<n>" in the sidebar, About and the window title, so it can't be mistaken for one.
 EXPERIMENTAL_BUILD = 0
