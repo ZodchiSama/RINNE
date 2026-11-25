@@ -155,6 +155,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             scheduler.replan(self.state, rebuild_today=True)
         s.plan_version = 2
         self._check_rollover(refresh=False)
+        if scheduler.needs_refill(self.state):
+            scheduler.replan(self.state)  # e.g. a show paused before this version: refill its days
         if self.state.overtime:
             # Overtime runs across a restart: replan so copies of overtime's episodes in this week
             # (saved by older experimental builds) are dropped. Today's own plan stays put.

@@ -1410,3 +1410,63 @@ def test_fcitx_without_its_qt_plugin_falls_back_to_one_that_works(tmp_path, monk
     env = {"QT_IM_MODULE": "fcitx", "WAYLAND_DISPLAY": "wayland-1"}
     assert input_method_fix(env, str(plugins)) is None and env["QT_IM_MODULE"] == "fcitx"
     assert input_method_fix({"QT_IM_MODULE": "ibus"}, str(plugins)) is None
+
+
+def test_pausing_a_show_frees_its_place_on_unfinished_earlier_days():
+    """A paused show's unwatched episode kept Monday unfinished for good; now another show fills it."""
+    st = make_state(show(1, status=WATCHING, episodes_total=50, title="A"), show(2, status=WATCHING, episodes_total=50,
+                    title="B"), show(3, status=WATCHING, episodes_total=50, title="C"),
+                    daily_episodes=[2] * 7, max_eps_per_show_per_day=1)
+    scheduler.replan(st, WEEK_START)
+    monday = st.week.for_day(1)
+    paused = monday[0].mal_id
+    other = next(i for i in monday if i.mal_id != paused)
+    wednesday = WEEK_START + timedelta(days=3)
+    st.library[paused].paused = True
+    scheduler.replan(st, wednesday, rebuild_today=True)
+    new_monday = st.week.for_day(1)
+    assert paused not in {i.mal_id for i in new_monday}
+    assert len(new_monday) == 2 and other.mal_id in {i.mal_id for i in new_monday}  # refilled, not just shrunk
+    for m in {i.mal_id for i in st.week.items}:  # every show's episodes still run in day order
+        eps = [i.episode for i in sorted(st.week.items, key=lambda i: i.day) if i.mal_id == m]
+        assert eps == sorted(eps) and len(set(eps)) == len(eps)
+    st.day_log[(WEEK_START + timedelta(days=2)).isoformat()] = "done"  # settled days aren't touched
+    tue = [(i.mal_id, i.episode) for i in st.week.for_day(2)]
+    st.library[other.mal_id].paused = True
+    scheduler.replan(st, wednesday, rebuild_today=True)
+    assert [(i.mal_id, i.episode) for i in st.week.for_day(2)] == tue
+
+
+def test_pausing_on_friday_gives_monday_a_new_show_to_finish():
+    """Monday had two shows; one episode was watched. On Friday the other show is paused: Monday
+    gets a different show in its place, so the day can still be finished (not failed)."""
+    st = make_state(show(1, status=WATCHING, episodes_total=50, title="Anime 1"),
+                    show(2, status=WATCHING, episodes_total=50, title="Anime 2"),
+                    show(3, status=WATCHING, episodes_total=50, title="Anime 3"),
+                    daily_episodes=[2] * 7, max_eps_per_show_per_day=1)
+    scheduler.replan(st, WEEK_START)
+    monday = st.week.for_day(1)
+    watched, unwatched = monday[0], monday[1]
+    scheduler.toggle_item(st, watched, WEEK_START + timedelta(days=1))
+    friday = WEEK_START + timedelta(days=5)
+    st.library[unwatched.mal_id].paused = True
+    scheduler.replan(st, friday, rebuild_today=True)
+    now = st.week.for_day(1)
+    assert len(now) == 2 and watched in now and watched.done  # what you watched stays
+    other = next(i for i in now if i is not watched)
+    assert other.mal_id not in (unwatched.mal_id, watched.mal_id) and not other.done  # a new show to finish
+    assert (WEEK_START + timedelta(days=1)).isoformat() not in st.day_log  # not failed: still open
+    scheduler.toggle_item(st, other, friday)
+    assert st.day_log[(WEEK_START + timedelta(days=1)).isoformat()] == "done"  # and it can be completed
+
+
+def test_a_paused_show_left_on_an_unfinished_day_is_noticed():
+    st = make_state(show(1, status=WATCHING, episodes_total=50), show(2, status=WATCHING, episodes_total=50),
+                    daily_episodes=[2] * 7)
+    scheduler.replan(st, WEEK_START)
+    friday = WEEK_START + timedelta(days=5)
+    assert not scheduler.needs_refill(st, friday)
+    st.library[1].paused = True  # paused without a replan (e.g. by an older version)
+    assert scheduler.needs_refill(st, friday)
+    scheduler.replan(st, friday)
+    assert not scheduler.needs_refill(st, friday)

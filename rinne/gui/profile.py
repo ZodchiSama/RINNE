@@ -402,7 +402,8 @@ class ProfilePage(QWidget):
         frame, lay = card(margins=18, spacing=10)
         lay.addWidget(label(_("Your plan for this show"), "h2"))
         for attr, title, desc in [
-            ("paused", _("Pause"), _("Keep it on your Watching list but leave it out of the plan for now.")),
+            ("paused", _("Pause"), _("Keep it on your Watching list but leave it out of the plan for now. Its unwatched episodes "
+                                  "on days you haven't finished go to another show, so those days can still be completed.")),
             ("pinned", _("Pin"), _("Give it an episode every day, before your other shows.")),
         ]:
             row = hbox(spacing=10)
