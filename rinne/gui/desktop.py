@@ -252,26 +252,47 @@ class DesktopMixin:
         if getattr(self, "_presence_timer", None) is not None and self.state.settings.discord_enabled:
             self._presence_timer.start()
 
-    def update_presence(self, force: bool = False) -> None:
+    def _discord(self, fn, wait: bool = False):
+        """Run a Discord call on its own thread, one at a time and in order: connecting waits on
+        Discord's socket (seconds when Discord is slow), which froze the window when done here."""
+        if getattr(self, "_rpc_pool", None) is None:
+            from concurrent.futures import ThreadPoolExecutor
+            self._rpc_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="discord")
+        future = self._rpc_pool.submit(fn)
+        if wait:
+            try:
+                return future.result(timeout=6)
+            except Exception:  # noqa: BLE001 — a timeout or a socket error: not connected
+                return None
+        return future
+
+    def update_presence(self, force: bool = False, wait: bool = False) -> None:
         s = self.state.settings
         client_id = s.discord_client_id()
         if not s.discord_enabled:
             if self._rpc is not None:
-                self._rpc.close()
+                self._discord(self._rpc.close, wait)
                 self._rpc = None
                 self._rpc_last = None
             return
         if self._rpc is None or self._rpc.client_id != client_id:
             if self._rpc is not None:
-                self._rpc.close()
+                self._discord(self._rpc.close)
             self._rpc = DiscordRPC(client_id)
             self._rpc_last = None
         activity = self._presence_activity()
         # Discord rate-limits updates; only resend on change (or every 15 min as a keep-alive).
         if not force and activity == self._rpc_last and time.time() - self._rpc_sent_at < 900:
             return
-        if self._rpc.set_activity(activity):
-            self._rpc_last, self._rpc_sent_at = activity, time.time()
+        self._rpc_last, self._rpc_sent_at = activity, time.time()  # don't queue the same one twice
+        rpc = self._rpc
+
+        def send() -> bool:
+            ok = rpc.set_activity(activity)
+            if not ok and self._rpc is rpc:
+                self._rpc_last = None  # try again on the next update
+            return ok
+        self._discord(send, wait)
 
     def discord_status(self) -> str:
         s = self.state.settings
@@ -284,7 +305,7 @@ class DesktopMixin:
     def test_discord(self) -> str:
         enabled = self.state.settings.discord_enabled
         self.state.settings.discord_enabled = True
-        self.update_presence(force=True)
+        self.update_presence(force=True, wait=True)  # you're waiting for the answer
         self.state.settings.discord_enabled = enabled
         ok = self._rpc is not None and self._rpc.connected
         if not enabled:
@@ -294,6 +315,8 @@ class DesktopMixin:
 
     def shutdown_desktop(self) -> None:
         if self._rpc is not None:
-            self._rpc.close()
+            self._discord(self._rpc.close, wait=True)
+        if getattr(self, "_rpc_pool", None) is not None:
+            self._rpc_pool.shutdown(wait=False, cancel_futures=True)
         if self._tray is not None:
             self._tray.hide()
