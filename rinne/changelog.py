@@ -4,6 +4,19 @@ Notes wrapped in N_ are translated when shown."""
 from .i18n import N_
 
 CHANGELOG: list[tuple[str, str, list[str]]] = [
+    ("1.2.0", N_("Gallery"), [
+        N_("A new look, Gallery: tonight's episode as a banner over the show's art, and your week as seven columns of big posters you tick right on the art. Prefer the old list of days? Settings → Appearance → Layout → Classic"),
+        N_("Your Week is now a home page: what's airing for you in the next seven days with a countdown, news from your list (new seasons, premieres, finales), and the most anticipated anime of next season"),
+        N_("Overtime shows as posters too, with the time left counting down"),
+        N_("A welcome back screen the first time you open Rinne each day: today's episodes, what airs today and your streak (turn it off in Appearance)"),
+        N_("Your Plan to Watch in order: Up Next sorts it into Watch next, High, Medium and Low priority by what you actually watch, and says why"),
+        N_("Shows that don't look like what you watch are gathered under “Probably not for you”, with the reasons, and you can remove them from your list (and your MyAnimeList or AniList account) in one click"),
+        N_("Recommended for you: new shows suggested by fans of the shows you've been enjoying, with Add to Plan to Watch or Not interested"),
+        N_("Library: a “For you” sort, and Remove from list on any show"),
+        N_("Up Next shows each show and the one that takes its place as covers side by side"),
+        N_("With the slideshow off, Rinne's logo sits quietly behind the pages"),
+        N_("Smoother: pages build faster and no longer flash blank while your list updates"),
+    ]),
     ("1.1.8", N_("Plans that fit you"), [
         N_("Your week follows what you actually watch: shows you've been watching most come up more often, and a show gets a day off after each day on, so the same show every day doesn't turn into homework"),
         N_("Catching up on an airing show only kicks in for shows you're actually watching"),

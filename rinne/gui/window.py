@@ -178,12 +178,6 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.backdrop.set_enabled(self.state.settings.backdrop)
         self.toast = Toast(self.centralWidget())
         from .layouts import layout_name
-        self.layout_btn = QPushButton()
-        self.layout_btn.setObjectName("ghost")
-        self.layout_btn.setCursor(Qt.PointingHandCursor)
-        self.layout_btn.setToolTip(_("Try another layout (Ctrl+L)"))
-        self.layout_btn.clicked.connect(self.next_layout)
-        self.statusBar().addPermanentWidget(self.layout_btn)
         self._apply_layout_chrome()
         QTimer.singleShot(300, self._startup_enrich)
         QTimer.singleShot(5000, self._auto_update_check)
@@ -463,9 +457,6 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.topbar.setVisible(not compact and key == "gallery")
         self.bottom_bar.setVisible(compact)
         self._sync_chips()
-        if hasattr(self, "layout_btn"):
-            from .layouts import layout_name
-            self.layout_btn.setText(_("Layout: {name}  ▸").format(name=layout_name(key)))
         self._sync_bottom_bar()
 
     def _sync_chips(self) -> None:
@@ -476,11 +467,13 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.top_update.setVisible(bool(getattr(self, "update_info", None)))
         self.top_update.setText(self.update_btn.text())
 
-    def set_layout(self, key: str) -> None:
+    def set_layout(self, key: str, show: bool = True) -> None:
+        """`show`: go to Your Week to see it (Ctrl+L); Settings changes it in place."""
         self.state.settings.ui_layout = key
         self.save()
         self._apply_layout_chrome()
-        self._nav_to(0)
+        if show:
+            self._nav_to(0)
         self.week_host.refresh(now=True)
         from .layouts import layout_name
         self.statusBar().showMessage(_("Layout: {name}").format(name=layout_name(key)), 3000)
