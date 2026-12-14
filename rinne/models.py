@@ -196,6 +196,7 @@ class Settings:
     max_eps_per_show_per_day: int = 2  # soft: exceeded only to fill the day's amount
     catch_up_airing: bool = True  # airing shows you're behind on get priority
     follow_habits: bool = True  # shows you actually watch come up more often
+    dismissed_recs: list = field(default_factory=list)  # recommendations you said no to (MAL ids)
     plan_version: int = 0  # bumped when planning changes enough to re-plan the current week once
     calendar_file: bool = False  # keep <data>/rinne-plan.ics up to date
     notify_premieres: bool = True  # a sequel of a show you watched starts airing
@@ -249,6 +250,8 @@ class Settings:
     daily_reminder: bool = False
     notify_updates: bool = True  # a new Rinne release is out
     notify_goals: bool = True  # a new week starts; days still unfinished on Saturday evening
+    welcome_back: bool = True  # the "welcome back" look at today, once a day
+    last_welcome: str = ""  # ISO date it was last shown
     last_seen_version: str = ""  # the version whose "What's new" was last shown
     update_alerted: str = ""  # the newest release we already popped up about
     weekly_recap: bool = True  # Sunday evening summary of your week
@@ -264,6 +267,7 @@ class Settings:
     discord_buttons: bool = True
     show_spoiler_tags: bool = False  # spoiler tags are blurred until clicked
     discord_private: bool = False
+    ui_layout: str = "gallery"  # experimental: gallery (the default) or classic (gui/layouts.py)
     # Updates
     check_updates: bool = True
     last_update_check: str = ""  # ISO date

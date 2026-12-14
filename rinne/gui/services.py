@@ -71,6 +71,7 @@ class ServicesMixin:
             if info:
                 self.update_btn.setText(_("⬆  Update to {version}").format(version=info['version']))
                 self.update_btn.setToolTip(_("Open the download page"))
+            self._sync_chips()
 
     def open_update_page(self) -> None:
         info = getattr(self, "update_info", None)
@@ -136,6 +137,46 @@ class ServicesMixin:
         self._run(announcements.check, (self.state.library,), done, with_progress=False,
                   exclusive=False, on_error=lambda msg: log.info("Announcement check failed: %s", msg))
 
+    def find_recommendations(self, force: bool = False) -> None:
+        """Ask AniList what fans of your favourite shows recommend (in the background); Up Next
+        shows them under "Recommended for you"."""
+        if getattr(self, "_finding_recs", False) or (self.discoveries is not None and not force):
+            return
+        self._finding_recs = True
+        from .. import organizer
+
+        def done(found) -> None:
+            self._finding_recs = False
+            self.discoveries = found
+            if self.stack.currentWidget() is self.next_page:
+                self.next_page.refresh()
+            else:
+                self.refresh_pages()
+
+        def failed(msg: str) -> None:
+            self._finding_recs = False
+            self.discoveries = []
+            log.info("Recommendations: %s", msg)
+
+        self._run(organizer.discover, (self.state, anilist.recommendations), done,
+                  with_progress=False, exclusive=False, on_error=failed)
+
+    def add_recommended(self, anime) -> None:
+        """Put a recommended show on your Plan to Watch list (and on your accounts at the next sync)."""
+        if anime.mal_id not in self.state.library:
+            anime.status = "plan_to_watch"
+            self.state.library[anime.mal_id] = anime
+        self.discoveries = [s for s in (self.discoveries or []) if s.anime.mal_id != anime.mal_id]
+        self.save()
+        self.refresh()
+        self.toast.show_message(_("Added {name} to Plan to Watch").format(name=anime.name), ms=4000)
+
+    def dismiss_recommendation(self, anime) -> None:
+        self.state.settings.dismissed_recs.append(anime.mal_id)
+        self.discoveries = [s for s in (self.discoveries or []) if s.anime.mal_id != anime.mal_id]
+        self.save()
+        self.next_page.refresh()
+
     def add_sequel(self, mal_id: int, start: bool = False, quiet: bool = False) -> None:
         """Add an announced/airing sequel to the library (Plan to Watch, or start watching)."""
         if mal_id in self.state.library:
@@ -188,7 +229,8 @@ class ServicesMixin:
         active = {"mal": mal_tokens, "anilist": al_token, "shikimori": shiki}
         changes = {a.mal_id: a for svc, on in active.items() if on
                    for a in sync.pending_changes(lib, synced.get(svc, {}))}
-        if not changes:
+        removals = {svc: list(r) for svc, r in self.state.removals.items() if active.get(svc) and r}
+        if not changes and not removals:
             if on_result:
                 on_result(_("Everything is already in sync."))
             return
@@ -205,6 +247,12 @@ class ServicesMixin:
                     for a in batch:
                         if a.mal_id in done_ids:
                             target[a.mal_id] = sync.snapshot(a)
+            for svc, ids in res.get("removed", {}).items():
+                gone = set(ids)
+                self.state.removals[svc] = [r for r in self.state.removals.get(svc, []) if r["mal_id"] not in gone]
+                for mal_id in gone:
+                    self.state.synced.get(svc, {}).pop(mal_id, None)
+            self.state.removals = {k: v for k, v in self.state.removals.items() if v}
             if res["mal_tokens"]:
                 s.mal_token = res["mal_tokens"]
             if res.get("shikimori_tokens"):
@@ -214,7 +262,7 @@ class ServicesMixin:
             for err in res["errors"][:5]:
                 log.warning("Sync: %s", err)
             self.save()
-            msg = _n("Synced {n} change", "Synced {n} changes", len(batch)) + \
+            msg = _n("Synced {n} change", "Synced {n} changes", len(batch) + sum(len(r) for r in removals.values())) + \
                 (" · " + _("{n} failed (see log)").format(n=len(res["errors"])) if res["errors"] else "")
             self.statusBar().showMessage(msg, 6000)
             if on_result:
@@ -227,7 +275,8 @@ class ServicesMixin:
             if on_result:
                 on_result(_("Sync failed: {msg}").format(msg=msg))
 
-        self._run(sync.push_all, (batch, self.state.settings.mal_api_client_id(), mal_tokens, al_token, shiki),
+        self._run(sync.push_all, (batch, self.state.settings.mal_api_client_id(), mal_tokens, al_token, shiki,
+                                  removals),
                   done, with_progress=False, exclusive=False, on_error=failed)
 
     def connect_mal(self, on_result=None) -> None:
@@ -287,6 +336,7 @@ class ServicesMixin:
             was_offline, self.offline = self.offline, not ok
             if hasattr(self, "offline_btn"):
                 self.offline_btn.setVisible(self.offline)
+                self._sync_chips()
             if self.offline and not was_offline:
                 log.info("Offline")
                 self.toast.show_message(_("You're offline. Rinne shows your saved data and catches up "
@@ -348,6 +398,8 @@ class ServicesMixin:
             lib = self.state.library
             before = {k: sync.snapshot(a) for k, a in lib.items()}
             previous = self.state.synced.get(service, {})
+            removing = {r["mal_id"] for r in self.state.removals.get(service, [])}
+            entries = [a for a in entries if a.mal_id not in removing]  # still to be taken off there
             fresh = sync.changed_on_account(entries, previous)
             fresh_ids = {a.mal_id for a in fresh}
             for a in entries:  # untouched there: keep Rinne's values, but take a Russian title along

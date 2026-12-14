@@ -269,6 +269,13 @@ class SettingsPage(DataSections, AboutSection, QWidget):
 
     def _build_appearance(self, s: Settings) -> None:
         self._header("Appearance", "Themes, the background slideshow and interface size.")
+        self._group("Layout")
+        from .layouts import LAYOUTS
+        lay_box = self._combo([(k, _(n)) for k, n in LAYOUTS], s.ui_layout)
+        lay_box.currentIndexChanged.connect(lambda _i: self.win.set_layout(lay_box.currentData(), show=False))
+        self._row("Your Week", "Gallery: tonight's episode as a banner and your week as big posters, with what's "
+                  "airing and coming up below. Classic: a list of days. Ctrl+L switches between them.", lay_box)
+
         self._group("Theme")
         flow = FlowLayout(spacing=12)
         for key, pal in theme.available_themes(self.win.state.settings.theme).items():
@@ -320,6 +327,11 @@ class SettingsPage(DataSections, AboutSection, QWidget):
 
     def _build_schedule(self, s: Settings) -> None:
         self._header("Schedule", "How much you watch each day and how finished shows are replaced.")
+        self._group("Welcome back")
+        self._switch("Welcome back screen",
+                     "The first time you open Rinne each day: a greeting, today's episodes, what airs today "
+                     "and your streak.", "welcome_back")
+
         self._group("Tags")
         self._switch("Show spoiler tags",
                      "Tags that give away the story (like a death or a twist) are blurred on a show's page "

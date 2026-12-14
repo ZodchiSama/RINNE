@@ -82,6 +82,8 @@ class DesktopMixin:
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        from .welcome_back import show_if_due
+        show_if_due(self)  # back from the tray on a new day
 
     def _tray_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):

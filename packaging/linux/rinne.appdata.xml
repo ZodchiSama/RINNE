@@ -76,6 +76,23 @@
     <keyword>watchlist</keyword>
   </keywords>
   <releases>
+    <release version="1.2.0" date="2026-12-14">
+      <description>
+        <ul>
+          <li>A new look, Gallery: tonight's episode as a banner over the show's art, and your week as seven columns of big posters you tick right on the art. Prefer the old list of days? Settings → Appearance → Layout → Classic</li>
+          <li>Your Week is now a home page: what's airing for you in the next seven days with a countdown, news from your list (new seasons, premieres, finales), and the most anticipated anime of next season</li>
+          <li>Overtime shows as posters too, with the time left counting down</li>
+          <li>A welcome back screen the first time you open Rinne each day: today's episodes, what airs today and your streak (turn it off in Appearance)</li>
+          <li>Your Plan to Watch in order: Up Next sorts it into Watch next, High, Medium and Low priority by what you actually watch, and says why</li>
+          <li>Shows that don't look like what you watch are gathered under “Probably not for you”, with the reasons, and you can remove them from your list (and your MyAnimeList or AniList account) in one click</li>
+          <li>Recommended for you: new shows suggested by fans of the shows you've been enjoying, with Add to Plan to Watch or Not interested</li>
+          <li>Library: a “For you” sort, and Remove from list on any show</li>
+          <li>Up Next shows each show and the one that takes its place as covers side by side</li>
+          <li>With the slideshow off, Rinne's logo sits quietly behind the pages</li>
+          <li>Smoother: pages build faster and no longer flash blank while your list updates</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.8" date="2026-12-09">
       <description>
         <ul>

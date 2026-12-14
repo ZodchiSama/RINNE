@@ -120,11 +120,34 @@ class Backdrop(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         r = self.rect()
         p.fillRect(r, theme.qcolor(theme.BG))
-        if self.enabled:
+        if self.enabled and (self.current or self.previous):
             self._paint_slides(p, r)
+        else:
+            self._paint_logo(p, r)
         if theme.current == "halloween":
             from .seasonal_art import paint_halloween
             paint_halloween(p, QRectF(r), self.devicePixelRatioF() or 1.0)
+
+    def _paint_logo(self, p: QPainter, r) -> None:
+        """No slideshow: Rinne's wheel, large and faint, in the middle of the window."""
+        from PySide6.QtGui import QPixmap
+        from .common import asset
+        size = int(min(r.width(), r.height()) * 0.62)
+        if size < 40:
+            return
+        dpr = self.devicePixelRatioF() or 1.0
+        key = ("logo", size, theme.DARK, dpr)
+        pix = self._prepared.get(key)
+        if pix is None:
+            pix = QPixmap(asset("mark-dark.png" if theme.DARK else "mark-light.png")).scaled(
+                round(size * dpr), round(size * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pix.setDevicePixelRatio(dpr)
+            self._prepared[key] = pix
+        w, h = pix.width() / dpr, pix.height() / dpr
+        p.save()
+        p.setOpacity(0.16 if theme.DARK else 0.12)
+        p.drawPixmap(round(r.center().x() - w / 2), round(r.center().y() - h / 2), pix)
+        p.restore()
 
     def _paint_slides(self, p: QPainter, r) -> None:
         for url, opacity in ((self.previous, 1.0 - self.t), (self.current, self.t)):

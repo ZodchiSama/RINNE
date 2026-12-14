@@ -128,7 +128,8 @@ class LibraryFilter(QSortFilterProxyModel):
         return self.text in (idx.data(SEARCH_ROLE) or "")
 
 
-SORTS = [(N_("Title"), "title"), (N_("MAL score"), "score"), (N_("Progress"), "progress"), (N_("Recently started"), "started")]
+SORTS = [(N_("Title"), "title"), (N_("For you"), "foryou"), (N_("MAL score"), "score"), (N_("Progress"), "progress"),
+         (N_("Recently started"), "started")]
 
 
 class LibraryPage(QWidget):
@@ -270,6 +271,9 @@ class LibraryPage(QWidget):
         spoilers = state.settings.show_spoiler_tags
         key = self.sort.currentData()
         items = []
+        if key == "foryou":  # your Plan to Watch in the organizer's order, everything else after
+            from .. import organizer
+            position = {p.anime.mal_id: n for n, p in enumerate(organizer.organize(state))}
         for a in state.library.values():
             item = QStandardItem(a.name)
             item.setData(a.mal_id, ID_ROLE)
@@ -280,6 +284,8 @@ class LibraryPage(QWidget):
                 sort_val = -a.mean_score
             elif key == "progress":
                 sort_val = -(a.episodes_watched / a.episodes_total if a.episodes_total else 0)
+            elif key == "foryou":
+                sort_val = f"{position.get(a.mal_id, 10**6):07d}{a.name.lower()}"
             elif key == "started":
                 sort_val = "".join(chr(0x10FFFF - ord(c)) for c in a.started_on) or "\U0010ffff"
             else:
@@ -335,6 +341,8 @@ class LibraryPage(QWidget):
         excl.setChecked(anime.excluded)
         excl.triggered.connect(lambda: self.win.toggle_excluded(anime))
         menu.addAction(_("Open on MyAnimeList"), lambda: self.win.open_mal(anime))
+        menu.addSeparator()
+        menu.addAction(_("Remove from list…"), lambda: self.win.remove_show(anime))
         menu.exec(self.view.viewport().mapToGlobal(pos))
 
     def _copy_title(self) -> None:

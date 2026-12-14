@@ -17,12 +17,8 @@ By **Zodchi** · [MIT License](LICENSE)
 
 - **A weekly plan** (Sunday to Saturday) built from the shows you're watching, with episode
   titles and thumbnails. Finish a day's episodes and it's checked off with a little celebration.
-- **Weekly goals:** days left unfinished wait until the week restarts (00:00 Sunday). Completed at
-  least one day? Then you get **Overtime**: all of Sunday to finish and save them, with the new week
-  just below. Stats keeps your completed, saved and failed days.
-- **Build my Watching list:** Rinne goes through your whole list and picks the shows to watch now.
-  Choose how many, and how many currently airing (or let it decide), with **seasonal picks** that
-  suit the time of year: horror and the supernatural in October, cosy shows in December.
+- **Weekly goals:** days left unfinished wait until the week restarts (00:00 Sunday), then count
+  as failed. Stats keeps your completed and failed days.
 - **Follows every series.** A finished show is replaced by its next season. Only when a series
   runs out does Rinne pick from your Plan to Watch, and it explains each choice.
 - **You stay in control.** Drag a show to another day, pause or pin a show, set a show's pace,
@@ -123,14 +119,7 @@ time, press **Sync now**, or bring your list in again.
   finish stay open, marked *Unfinished*. **Drag** a show onto another day to move it, or within
   a day to reorder. Use **−** / **+** to change a day's amount. Ticking an episode only marks it:
   the rest of your week stays as planned, and episodes you watch ahead are never planned out of
-  order. Today's episodes also stay put when a sync or a status change comes in.
-- **Overtime:** if the week ends with unfinished days and you completed at least one, last week
-  appears at the top of Your Week for all of Sunday, with a countdown. Finish a day there to save it
-  (an amber ✓ in Stats); what's left at 00:00 Monday counts as failed and goes back into your plan.
-- **Build my Watching list** (on Your Week, or Settings → Schedule): pick how many shows to have on
-  Watching and how many of them airing. Rinne keeps the shows you're into, never starts a season
-  before the one it follows, puts the rest On Hold and fills up from Plan to Watch and On Hold.
-  You see the new list before anything changes; status changes are sent to your accounts.
+  order.
 - **Click any show** to open its profile. You'll see why it's in your plan, its episodes, cast
   and voice actors, related entries and upcoming seasons, and where to watch it. **Your plan for
   this show** has the per-show controls:
@@ -138,6 +127,16 @@ time, press **Sync now**, or bring your list in again.
   - **Pin:** an episode every day, before your other shows.
   - **Pace:** a fixed number of episodes a day.
 - **Up Next:** newly announced seasons, and what takes over each show when it ends.
+- **Up Next → Recommended for you:** shows that aren't on your list yet, recommended by fans of
+  the shows you've enjoyed (from AniList) and matched to what you watch. **Add to Plan to Watch**
+  or **Not interested**.
+- **Up Next → Your Plan to Watch, in order:** your list in priority levels (Watch next, High,
+  Medium, Low, *Probably not for you*), learned from what you actually watch, score, finish, skip
+  and drop. Shows like the ones you skip sink to the bottom, each with the reason, and can be
+  **removed from your list** there (also from your connected accounts). Library has a **For you**
+  sort in the same order.
+- **Pausing a show** also frees its spot on earlier days you haven't finished: other shows fill
+  them, so those days can still be completed.
 - **Library:** your whole list as posters. Filter, search, sort, and right-click for quick
   changes. **Ctrl C** copies the selected show's title.
 - **Sharing:** a profile's **Share** button (or right-click a show in the Library or on Your Week)
@@ -158,8 +157,7 @@ time, press **Sync now**, or bring your list in again.
 ## How scheduling works
 
 - **Weeks run Sunday to Saturday.** At 00:00 Sunday a new week is planned. Any day of the old
-  week with episodes left unticked counts as failed, unless you earned Overtime (you completed a
-  day): then you have until 00:00 Monday to save it.
+  week with episodes left unticked counts as failed.
 - **Only shows on your Watching list are scheduled.** Plan to Watch shows join when one replaces
   a finished show, or when you press *Start watching*.
 - Plan by **episodes** or **minutes per day**, set separately for each weekday (0 = day off).

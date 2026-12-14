@@ -69,6 +69,8 @@ class State:
     # Overtime: last week's unfinished days, still open until `overtime_until` (local ISO datetime).
     overtime: WeekPlan | None = None
     overtime_until: str = ""
+    # Shows removed from your list, still to be taken off each account: {service: [{mal_id, anilist_id, title}]}
+    removals: dict[str, list[dict]] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -88,6 +90,7 @@ class State:
             "last_goal_reminder": self.last_goal_reminder,
             "overtime": self.overtime.to_dict() if self.overtime else None,
             "overtime_until": self.overtime_until,
+            "removals": self.removals,
         }
 
     @classmethod
@@ -104,7 +107,8 @@ class State:
                    {svc: {int(k): v for k, v in m.items()} for svc, m in (d.get("synced") or {}).items()},
                    dict(d.get("day_log") or {}), d.get("last_goal_reminder", ""),
                    WeekPlan.from_dict(d["overtime"]) if d.get("overtime") else None,
-                   d.get("overtime_until", ""))
+                   d.get("overtime_until", ""),
+                   {k: list(v) for k, v in (d.get("removals") or {}).items()})
 
 
 def state_path() -> Path:

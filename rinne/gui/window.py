@@ -106,16 +106,21 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.sidebar.setObjectName("sidebar")
         self.root.addWidget(self.sidebar)
         self.stack = QStackedWidget()
+        # Experimental layouts (gui/layouts.py): Gallery's top bar, shown instead of the sidebar.
+        from .layouts import WeekHost, build_topbar
         self.root.addWidget(self.stack, 1)
+        self.topbar = build_topbar(self)
+        main_col.insertWidget(0, self.topbar)
 
         self.week_page = WeekPage(self)
+        self.week_host = WeekHost(self, self.week_page)
         self.next_page = UpNextPage(self)
         self.lib_page = LibraryPage(self)
         self.profile_page = ProfilePage(self)
         self.settings_page = SettingsPage(self)
         self.stats_page = StatsPage(self)
         # Indexes 0–3 match the navigation buttons (Your Week, Up Next, Library, Stats).
-        self.pages = [self.week_page, self.next_page, self.lib_page, self.stats_page,
+        self.pages = [self.week_host, self.next_page, self.lib_page, self.stats_page,
                       self.profile_page, self.settings_page]
         for p in self.pages:
             self.stack.addWidget(p)
@@ -123,6 +128,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.stack.currentChanged.connect(self._page_shown)
         self._back_to = 0
         self._art_requested: set[int] = set()
+        self.discoveries = None  # recommended new shows (organizer.discover), fetched when Up Next opens
         self.welcome = WelcomePage(self)
         self.shell.addWidget(self.welcome)
         self._build_sidebar()
@@ -171,6 +177,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self.refresh()
         self.backdrop.set_enabled(self.state.settings.backdrop)
         self.toast = Toast(self.centralWidget())
+        from .layouts import layout_name
+        self._apply_layout_chrome()
         QTimer.singleShot(300, self._startup_enrich)
         QTimer.singleShot(5000, self._auto_update_check)
         QTimer.singleShot(8000, self.check_announcements)
@@ -181,6 +189,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._pull_timer = QTimer(self, interval=3 * 60 * 60 * 1000, timeout=self.pull_accounts)
         self._pull_timer.start()
         QTimer.singleShot(1200, self._maybe_whats_new)
+        from .welcome_back import show_if_due
+        QTimer.singleShot(700, lambda: show_if_due(self))
         QTimer.singleShot(5000, self.remind_expired)  # a sign-in that stopped working
         QTimer.singleShot(3000, self.refresh_installed_icons)
         QTimer.singleShot(4000, updates.cleanup_old_portable)
@@ -345,6 +355,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         old.hide()  # deletion is deferred; don't let it show through a translucent sidebar
         old.deleteLater()
         self._build_sidebar()
+        self._apply_layout_chrome()
         if self.nav.button(current) is not None:
             self.nav.button(current).setChecked(True)
         else:  # on the profile page, which has no nav button
@@ -378,20 +389,22 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             if p is skip:
                 continue
             if i == current:
-                p.refresh()
+                with self.building():
+                    p.refresh()
             else:
                 self._stale.add(i)
 
     def _page_shown(self, n: int) -> None:
         if n in self._stale:
             self._stale.discard(n)
-            self.pages[n].refresh()
+            with self.building():
+                self.pages[n].refresh()
 
     def open_profile(self, anime: Anime) -> None:
         if self.stack.currentWidget() is not self.profile_page:
             self._back_to = self.stack.currentIndex()
-        self._clear_nav()
         self.stack.setCurrentWidget(self.profile_page)
+        self._clear_nav()  # after switching, so the top bar and bottom bar see the new page
         self.profile_page.show_anime(anime)
 
     def _clear_nav(self) -> None:
@@ -425,11 +438,71 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             self.bnav.append(b)
 
     def _sync_bottom_bar(self) -> None:
-        if not hasattr(self, "bnav"):
-            return
         current = self.stack.currentIndex()
-        for n, b in enumerate(self.bnav):
-            b.setChecked(n == current if n < 4 else self.stack.currentWidget() is self.settings_page)
+        on_settings = self.stack.currentWidget() is self.settings_page
+        for buttons in (getattr(self, "bnav", []), getattr(self, "top_buttons", [])):
+            for n, b in enumerate(buttons):
+                b.setChecked(n == current if n < 4 else on_settings)
+
+    # ------------------------------------------------------------------ experimental layouts
+
+    def _apply_layout_chrome(self) -> None:
+        """Show the navigation of the current layout (the phone layout always uses the bottom bar)."""
+        from .layouts import LAYOUTS
+        if self.state.settings.ui_layout not in dict(LAYOUTS):
+            self.state.settings.ui_layout = "gallery"  # a layout that's since been retired
+        key = self.state.settings.ui_layout
+        compact = bool(self._compact)
+        self.sidebar.setVisible(not compact and key == "classic")
+        self.topbar.setVisible(not compact and key == "gallery")
+        self.bottom_bar.setVisible(compact)
+        self._sync_chips()
+        self._sync_bottom_bar()
+
+    def _sync_chips(self) -> None:
+        """The top bar's offline and update chips mirror the sidebar's."""
+        if not hasattr(self, "top_offline"):
+            return
+        self.top_offline.setVisible(bool(getattr(self, "offline", False)))
+        self.top_update.setVisible(bool(getattr(self, "update_info", None)))
+        self.top_update.setText(self.update_btn.text())
+
+    def set_layout(self, key: str, show: bool = True) -> None:
+        """`show`: go to Your Week to see it (Ctrl+L); Settings changes it in place."""
+        self.state.settings.ui_layout = key
+        self.save()
+        self._apply_layout_chrome()
+        if show:
+            self._nav_to(0)
+        self.week_host.refresh(now=True)
+        from .layouts import layout_name
+        self.statusBar().showMessage(_("Layout: {name}").format(name=layout_name(key)), 3000)
+
+    def fetch_season_preview(self) -> None:
+        """Next season's most anticipated anime for the home page (AniList, cached a day)."""
+        if getattr(self, "_season_busy", False):
+            return
+        self._season_busy = True
+
+        def done(result) -> None:
+            self._season_busy = False
+            self.season_preview = result
+            if self.stack.currentWidget() is self.week_host:
+                self.week_host.refresh()
+
+        def failed(msg: str) -> None:
+            self._season_busy = False
+            self.season_preview = ()  # nothing to show; tried again next start
+            log.info("Next season's anime: %s", msg)
+
+        from .. import anilist
+        self._run(anilist.upcoming_season, (), done, with_progress=False, exclusive=False, on_error=failed)
+
+    def next_layout(self) -> None:
+        from .layouts import LAYOUTS
+        keys = [k for k, _n in LAYOUTS]
+        cur = self.state.settings.ui_layout
+        self.set_layout(keys[(keys.index(cur) + 1) % len(keys)] if cur in keys else keys[0])
 
     def _apply_compact(self) -> None:
         """Switch between the desktop layout and the phone layout."""
@@ -438,8 +511,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             return
         self._compact = compact
         theme.COMPACT = compact
-        self.sidebar.setVisible(not compact)
-        self.bottom_bar.setVisible(compact)
+        self._apply_layout_chrome()
         self.statusBar().setVisible(not compact and self.shell.currentWidget() is self.main_view)
         self._sync_bottom_bar()
         if compact:
@@ -529,8 +601,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
                 self._update_backdrop()
                 if self.stack.currentWidget() is self.profile_page:
                     self.profile_page.refresh()
-                elif self.stack.currentWidget() is self.week_page:
-                    self.week_page.refresh()  # episode titles and thumbnails
+                elif self.stack.currentWidget() is self.week_host:
+                    self.week_host.refresh()  # episode titles and thumbnails
 
         self._run(artwork.fetch_many, (todo,), done, with_progress=False, exclusive=False,
                   on_error=lambda _msg: None)
@@ -555,6 +627,7 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
             (("Ctrl+2",), lambda: self._nav_to(1)),
             (("Ctrl+3",), lambda: self._nav_to(2)),
             (("Ctrl+4",), lambda: self._nav_to(3)),
+            (("Ctrl+L",), self.next_layout),
         ]:
             seen = set()
             for k in keys:
@@ -566,6 +639,21 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
 
     def _nav_to(self, n: int) -> None:
         self._go(n)
+
+    def building(self):
+        """While a page builds (thousands of widgets, each with a stream of events), take the
+        Ctrl+scroll zoom filter off the application: every event through it is a call into Python."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def ctx():
+            app = QApplication.instance()
+            app.removeEventFilter(self)
+            try:
+                yield
+            finally:
+                app.installEventFilter(self)
+        return ctx()
 
     def eventFilter(self, obj, event) -> bool:
         if event.type() == QEvent.Wheel and event.modifiers() & Qt.ControlModifier:
@@ -782,7 +870,8 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
     def start_show(self, anime: Anime) -> None:
         from ..recommender import rank
         rotation = scheduler.current_rotation(self.state.library)
-        sug = next((s for s in rank(self.state.library, None, rotation) if s.anime is anime), None)
+        sug = next((s for s in rank(self.state.library, None, rotation, taste=scheduler._taste(self.state))
+                    if s.anime is anime), None)
         anime.origin = {"date": date.today().isoformat(), "kind": "manual",
                         "reasons": [t for p, t in sug.reasons if p > 0][:4] if sug else []}
         anime.status = WATCHING
@@ -802,6 +891,38 @@ class MainWindow(ServicesMixin, DesktopMixin, QMainWindow):
         self._nav_to(0)
         self.toast.show_message(_("Watching list rebuilt: {start} started, {hold} put On Hold").format(
             start=len(lu.start), hold=len(lu.hold)), ms=5000)
+
+    def remove_show(self, anime: Anime, reasons: list[str] | None = None) -> bool:
+        """Take a show off your list entirely, here and on your connected accounts (after asking)."""
+        mal_tokens, al_token, shiki = self._sync_targets()
+        accounts = [name for name, on in (("MyAnimeList", mal_tokens), ("AniList", al_token),
+                                          ("Shikimori", shiki)) if on]
+        if not self._confirm_remove(anime, reasons, accounts):
+            return False
+        entry = {"mal_id": anime.mal_id, "anilist_id": anime.anilist_id, "title": anime.name}
+        for svc, on in (("mal", mal_tokens), ("anilist", al_token), ("shikimori", shiki)):
+            if on and anime.mal_id in self.state.synced.get(svc, {}):  # only where it is on the list
+                self.state.removals.setdefault(svc, []).append(entry)
+        self.state.library.pop(anime.mal_id, None)
+        for plan in (self.state.week, self.state.overtime):
+            if plan:
+                plan.items = [i for i in plan.items if i.mal_id != anime.mal_id or i.done]
+        self.replan(rebuild_today=True)
+        self.toast.show_message(_("Removed {name} from your list").format(name=anime.name), ms=5000)
+        self.schedule_sync()
+        return True
+
+    def _confirm_remove(self, anime: Anime, reasons: list[str] | None, accounts: list[str]) -> bool:
+        text = _("Remove {name} from your list?").format(name=anime.name)
+        if reasons:
+            text += "\n\n" + "\n".join(f"•  {r}" for r in reasons)
+        text += "\n\n" + (_("It's also removed from {accounts}.").format(accounts=", ".join(accounts)) if accounts
+                           else _("Your history with it (episodes watched, stats) is kept."))
+        box = QMessageBox(QMessageBox.Question, _("Remove from list"), text, parent=self)
+        remove = box.addButton(_("Remove"), QMessageBox.DestructiveRole)
+        box.addButton(_("Keep it"), QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton() is remove
 
     def toggle_excluded(self, anime: Anime) -> None:
         anime.excluded = not anime.excluded

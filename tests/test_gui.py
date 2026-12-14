@@ -16,7 +16,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 
 from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QThread  # noqa: E402
 from PySide6.QtGui import QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget  # noqa: E402
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QPushButton, QWidget  # noqa: E402
 
 from rinne.models import FINISHED_AIRING, Anime, Settings  # noqa: E402
 from rinne.storage import State, load_state, save_state  # noqa: E402
@@ -38,6 +38,7 @@ def no_waiting_popups(monkeypatch):
         popups.append(title)
         return QMessageBox.StandardButton.NoButton
     monkeypatch.setattr(QDialog, "exec", opened)
+    monkeypatch.setattr(QMessageBox, "exec", opened)
     for name in ("warning", "information", "question", "critical"):
         monkeypatch.setattr(QMessageBox, name, box)
     yield
@@ -79,6 +80,8 @@ def win(app, tmp_path, monkeypatch, request):
                         last_seen_version=__version__,
                         notify_premieres=False, weekly_recap=False, sync_mal=False, sync_anilist=False)
     state = State(library={a.mal_id: a for a in shows}, settings=settings)
+    state.settings.ui_layout = "classic"  # most tests are about Classic's Your Week; Gallery's pick it
+    state.settings.welcome_back = False  # its own test turns it on
     state.onboarded = True
     catalog = getattr(request, "param", None)  # indirect parametrize: a language code, or a test catalog
     if isinstance(catalog, str):
@@ -683,6 +686,66 @@ def test_halloween_cant_be_picked_outside_october(win, app, monkeypatch):
     assert "Midnight" in names and "Halloween" not in names
 
 
+def test_removing_a_show_takes_it_off_your_list_and_your_accounts(win, app, monkeypatch):
+    from rinne import sync
+    st = win.state
+    st.settings.anilist_token, st.settings.sync_anilist = "token", True
+    st.synced["anilist"] = sync.baseline(st.library)
+    mushishi = st.library[4]
+    asked = []
+    monkeypatch.setattr(type(win), "_confirm_remove", lambda self, a, reasons, accounts: asked.append(accounts) or True)
+    monkeypatch.setattr(win, "schedule_sync", lambda: None)
+    assert win.remove_show(mushishi, ["Not the kind of show you've been watching"])
+    assert asked == [["AniList"]] and 4 not in st.library
+    assert st.removals == {"anilist": [{"mal_id": 4, "anilist_id": 4, "title": "Mushishi"}]}
+    # A background pull before the removal is sent doesn't bring it back.
+    from rinne import anilist
+    monkeypatch.setattr(anilist, "fetch_user_list", lambda *a, **k: ([show(4, "Mushishi", status="plan_to_watch")], []))
+    win.pull_account("anilist", quiet=True)
+    for _i in range(100):
+        app.processEvents()
+        QThread.msleep(10)
+    assert 4 not in st.library
+    # The sync sends it, and once AniList confirms, it's done.
+    deleted = []
+    monkeypatch.setattr(sync, "anilist_delete", lambda token, aid: deleted.append(aid))
+    monkeypatch.setattr(sync, "anilist_push", lambda token, a: None)
+    win.sync_now()
+    for _i in range(100):
+        app.processEvents()
+        if not st.removals:
+            break
+        QThread.msleep(10)
+    assert deleted == [4] and st.removals == {} and 4 not in st.synced["anilist"]
+
+
+def test_up_next_shows_your_list_in_priority_levels_and_recommendations(win, app):
+    from PySide6.QtWidgets import QLabel
+
+    from rinne.recommender import Suggestion
+    win.discoveries = [Suggestion(show(77, "Recommended show", status="plan_to_watch"), 10.0,
+                                  reasons=[(10.0, "Recommended by fans of Frieren")])]
+    win._go(1)
+    win.refresh()
+    app.processEvents()
+    texts = {lbl.text() for lbl in win.next_page.findChildren(QLabel)}
+    assert "Recommended for you" in texts and "Recommended show" in texts and "Watch next" in texts
+    buttons = {b.text(): b for b in win.next_page.findChildren(QPushButton)}
+    buttons["Add to Plan to Watch"].click()
+    app.processEvents()
+    assert win.state.library[77].status == "plan_to_watch" and win.discoveries == []
+
+
+def test_spoiler_tags_are_blurred_until_clicked(win, app):
+    from PySide6.QtWidgets import QGraphicsBlurEffect
+    from rinne.gui.profile import tag_chip
+    safe = tag_chip("Badminton", 91, "Theme", blurred=False)
+    hidden = tag_chip("Unrequited Love", 70, "Theme", blurred=True)
+    assert safe.graphicsEffect() is None and isinstance(hidden.graphicsEffect(), QGraphicsBlurEffect)
+    hidden.mousePressEvent(None)
+    assert hidden.graphicsEffect() is None and "70%" in hidden.toolTip()
+
+
 def test_days_of_two_or_more_episodes_number_their_slots(win, app):
     """Slots are numbered on a day of 2+ episodes, and a slot with nothing planned shows as open."""
     from PySide6.QtWidgets import QFrame, QLabel
@@ -700,11 +763,98 @@ def test_days_of_two_or_more_episodes_number_their_slots(win, app):
     assert len([f for f in win.week_page.findChildren(QFrame) if f.objectName() == "openSlot"]) >= 2
 
 
-def test_spoiler_tags_are_blurred_until_clicked(win, app):
-    from PySide6.QtWidgets import QGraphicsBlurEffect
-    from rinne.gui.profile import tag_chip
-    safe = tag_chip("Badminton", 91, "Theme", blurred=False)
-    hidden = tag_chip("Unrequited Love", 70, "Theme", blurred=True)
-    assert safe.graphicsEffect() is None and isinstance(hidden.graphicsEffect(), QGraphicsBlurEffect)
-    hidden.mousePressEvent(None)
-    assert hidden.graphicsEffect() is None and "70%" in hidden.toolTip()
+def test_layouts_switch_and_tick(win, app):
+    """Experimental layouts: each has its own navigation and Your Week, and ticks like Classic."""
+    from rinne.gui.layouts import LAYOUTS
+    for key, _name in LAYOUTS:
+        win.set_layout(key)
+        app.processEvents()
+        assert win.state.settings.ui_layout == key
+        assert win.week_host.currentWidget() is win.week_host.views[key]
+        assert win.sidebar.isVisibleTo(win) == (key == "classic")
+        assert win.topbar.isVisibleTo(win) == (key == "gallery")
+    win.next_layout()
+    assert win.state.settings.ui_layout == "gallery"  # wraps round
+    nxt = win.next_up()
+    if nxt:
+        from rinne.gui.layouts import PosterTile
+        page = win.week_host.views["gallery"]
+        tile = next(t for t in page.findChildren(PosterTile) if not t.isHidden() and not t.it.done)
+        tile.win.toggle_item(tile.idx)
+        assert win.next_up() != nxt
+    win.set_layout("classic")
+
+
+def test_home_feed_shows_airing_news_and_next_season(win, app):
+    """Gallery (the home page) lists what airs for you this week, news from your list, and next
+    season's anime from AniList."""
+    from datetime import datetime, timedelta
+    from rinne.gui import home_feed
+    from rinne.models import NOT_YET_AIRED
+    from PySide6.QtWidgets import QLabel
+    st = win.state
+    soon = (datetime.now() + timedelta(hours=5)).replace(microsecond=0)
+    frieren = st.library[1]
+    frieren.next_airing, frieren.next_episode = soon.isoformat(timespec="minutes"), frieren.episodes_total
+    later = show(77, "Big Sequel", status="plan_to_watch", airing_status=NOT_YET_AIRED,
+                 aired_from=(date.today() + timedelta(days=10)).isoformat())
+    st.library[77] = later
+    win.season_preview = ("WINTER", 2027, [show(88, "Next Big Thing", status="plan_to_watch")])
+    assert Settings().ui_layout == "gallery"  # the default
+    win.set_layout("gallery")
+    app.processEvents()
+    texts = " | ".join(l.text() for l in win.week_host.views["gallery"].findChildren(QLabel) if not l.isHidden())
+    assert "Airing for you" in texts and ("in 4 hours" in texts or "in 5 hours" in texts)
+    assert "The finale of <b>Frieren</b>" in texts
+    assert "premieres in 10 days" in texts
+    assert "Coming next season" in texts and "Winter 2027" in texts
+    assert home_feed.until(datetime(2026, 1, 1, 12), datetime(2026, 1, 1, 11, 30)) == "in 30 min"
+
+
+def test_welcome_back_once_a_day(win, app):
+    from datetime import datetime
+    from rinne.gui import welcome_back
+    from PySide6.QtWidgets import QLabel
+    assert welcome_back.greeting(datetime(2026, 1, 1, 9), "Zodchi") == "Good morning, Zodchi"
+    assert welcome_back.greeting(datetime(2026, 1, 1, 20)) == "Good evening"
+    win.state.settings.welcome_back = True
+    w = welcome_back.show_if_due(win)
+    assert w is not None
+    texts = " ".join(l.text() for l in w.findChildren(QLabel))
+    assert "planned today" in texts or "watched everything" in texts or "Nothing planned" in texts
+    w.close_it()
+    assert welcome_back.show_if_due(win) is None  # once a day
+    win.state.settings.last_welcome = ""
+    win.state.settings.welcome_back = False
+    assert welcome_back.show_if_due(win) is None  # turned off
+
+
+def test_gallery_shows_overtime_and_ticks_it(win, app):
+    from datetime import datetime, timedelta
+    from rinne.gui.layouts import PosterTile
+    from rinne.models import ScheduleItem, WeekPlan
+    st = win.state
+    last = date.fromisoformat(st.week.week_start) - timedelta(days=7)
+    st.overtime = WeekPlan(last.isoformat(), [ScheduleItem(2, 1, 1), ScheduleItem(2, 2, 1, done=True)], calendar=True)
+    st.overtime_until = (datetime.now() + timedelta(hours=3)).isoformat(timespec="minutes")
+    win.set_layout("gallery")
+    app.processEvents()
+    page = win.week_host.views["gallery"]
+    tiles = [t for t in page.findChildren(PosterTile) if not t.isHidden() and t.toggle == win.toggle_overtime]
+    assert len(tiles) == 2
+    tile = next(t for t in tiles if not t.it.done)
+    tile.toggle(tile.idx)
+    assert st.day_log.get((last + timedelta(days=2)).isoformat()) == "saved"
+
+
+def test_up_next_in_gallery(win, app):
+    from PySide6.QtWidgets import QLabel
+    win.discoveries = []
+    win.set_layout("gallery")
+    win._nav_to(1)
+    win.next_page.refresh()
+    app.processEvents()
+    texts = [l.text() for l in win.next_page.findChildren(QLabel) if not l.isHidden()]
+    assert "When a show finishes" in texts and "Your Plan to Watch, in order" in texts
+    win.open_profile(win.state.library[1])
+    assert not any(b.isChecked() for b in win.top_buttons)  # no tab lit on a show's page

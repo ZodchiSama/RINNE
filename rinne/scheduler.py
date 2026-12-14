@@ -95,12 +95,20 @@ def excluded_airing(library: dict[int, Anime], allow_airing: bool) -> set[int]:
     return {a.mal_id for a in library.values() if a.airing_status == CURRENTLY_AIRING}
 
 
+def _taste(state: State, today: date | None = None):
+    """Your taste, if planning follows your habits (organizer.py); None when that's switched off."""
+    if not state.settings.follow_habits:
+        return None
+    from .organizer import taste
+    return taste(state, today)
+
+
 def preview_next(state: State, show: Anime, today: date | None = None) -> Suggestion | None:
     """What would replace `show` if it finished now (offline — nothing is fetched)."""
     rotation = current_rotation(state.library)
     return pick_replacement(state.library, show, rotation, today,
                             excluded_airing(state.library, state.settings.allow_airing),
-                            include_extras=state.settings.follow_extras)
+                            include_extras=state.settings.follow_extras, taste=_taste(state, today))
 
 
 PLAN_DAYS = 7
@@ -436,7 +444,7 @@ def find_replacement(
     rotation = [a for a in current_rotation(state.library) if a.mal_id != finished.mal_id]
     excluded = excluded_airing(state.library, state.settings.allow_airing)
     sug = pick_replacement(state.library, finished, rotation, today, excluded, get,
-                           include_extras=state.settings.follow_extras)
+                           include_extras=state.settings.follow_extras, taste=_taste(state, today))
     return sug, fetched
 
 
@@ -496,7 +504,7 @@ def _day_iso(state: State, day: int) -> str:
 
 
 def day_failed(state: State, day: int) -> bool:
-    """The day was given up: its episodes were rescheduled (or the week ended with it unfinished)."""
+    """The day counts as failed: the week (and any Overtime) ended with it unfinished."""
     return bool(state.week) and state.day_log.get(_day_iso(state, day)) == "failed"
 
 
@@ -546,7 +554,7 @@ def update_day_log(state: State) -> None:
     for day in range(PLAN_DAYS):
         iso = (start + timedelta(days=day)).isoformat()
         if state.day_log.get(iso) == "failed":
-            continue  # rescheduled: it stays failed
+            continue  # failed stays failed
         if week.day_complete(day):
             state.day_log[iso] = "done"
         elif state.day_log.get(iso) == "done":
