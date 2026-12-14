@@ -4,6 +4,19 @@ Notes wrapped in N_ are translated when shown."""
 from .i18n import N_
 
 CHANGELOG: list[tuple[str, str, list[str]]] = [
+    ("1.1.8", N_("Plans that fit you"), [
+        N_("Your week follows what you actually watch: shows you've been watching most come up more often, and a show gets a day off after each day on, so the same show every day doesn't turn into homework"),
+        N_("Catching up on an airing show only kicks in for shows you're actually watching"),
+        N_("Pausing a show now hands its unwatched spots on days you haven't finished to another show, so those days can still be completed"),
+        N_("Days with two or more episodes number their slots, and show the slots with nothing planned in them yet"),
+        N_("Every AniList tag on a show's page. Tags that give the story away are blurred until you click them (or turn on “Show spoiler tags” in Appearance)"),
+        N_("Search your Library by genre and tag as well as by title"),
+        N_("Typing in Japanese, Chinese or Korean with fcitx5 works on Linux"),
+        N_("A slow or unresponsive Discord no longer freezes Rinne for a few seconds"),
+        N_("Episodes from Overtime you didn't get to are planned again in the new week"),
+        N_("The Halloween theme ends at midnight on November 1 and is only offered in October"),
+        N_("Counts read properly: “1 episode”, not “1 episodes”"),
+    ]),
     ("1.1.7", N_("Steadier connections"), [
         N_("Windows: show details, artwork and episode titles load on every PC. On some (often fresh) Windows installs, AniList failed with a certificate error"),
         N_("A slow or stalled connection no longer pops up “Something went wrong”, once for every show being looked up"),
