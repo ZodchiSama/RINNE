@@ -229,7 +229,10 @@ class ServicesMixin:
         active = {"mal": mal_tokens, "anilist": al_token, "shikimori": shiki}
         changes = {a.mal_id: a for svc, on in active.items() if on
                    for a in sync.pending_changes(lib, synced.get(svc, {}))}
-        removals = {svc: list(r) for svc, r in self.state.removals.items() if active.get(svc) and r}
+        # A show added back before its removal was sent stays on the account: drop the removal.
+        self.state.removals = {svc: kept for svc, r in self.state.removals.items()
+                               if (kept := [x for x in r if x["mal_id"] not in lib])}
+        removals = {svc: list(r) for svc, r in self.state.removals.items() if active.get(svc)}
         if not changes and not removals:
             if on_result:
                 on_result(_("Everything is already in sync."))

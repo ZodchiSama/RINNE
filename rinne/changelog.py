@@ -4,6 +4,10 @@ Notes wrapped in N_ are translated when shown."""
 from .i18n import N_
 
 CHANGELOG: list[tuple[str, str, list[str]]] = [
+    ("1.2.1", N_("Small fixes"), [
+        N_("Removing a show and adding it back before Rinne had synced no longer takes it off your MyAnimeList, AniList or Shikimori list"),
+        N_("The home page no longer announces a finale whose date has already passed"),
+    ]),
     ("1.2.0", N_("Gallery"), [
         N_("A new look, Gallery: tonight's episode as a banner over the show's art, and your week as seven columns of big posters you tick right on the art. Prefer the old list of days? Settings → Appearance → Layout → Classic"),
         N_("Your Week is now a home page: what's airing for you in the next seven days with a countdown, news from your list (new seasons, premieres, finales), and the most anticipated anime of next season"),

@@ -76,6 +76,14 @@
     <keyword>watchlist</keyword>
   </keywords>
   <releases>
+    <release version="1.2.1" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Removing a show and adding it back before Rinne had synced no longer takes it off your MyAnimeList, AniList or Shikimori list</li>
+          <li>The home page no longer announces a finale whose date has already passed</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-14">
       <description>
         <ul>
