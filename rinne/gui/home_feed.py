@@ -166,7 +166,7 @@ def list_news(win: MainWindow, today: date) -> QWidget | None:
                 when = datetime.fromisoformat(a.next_airing)
             except ValueError:
                 continue
-            if when.date() - today <= timedelta(days=7):
+            if 0 <= (when.date() - today).days <= 7:  # not a stale date that has passed
                 items.append((0, _news_row(win, a.image_url, a.name,
                                            _("The finale of <b>{title}</b> airs {day}.").format(
                                                title=a.name, day=strftime(when, "%A %H:%M")), anime=a)))
